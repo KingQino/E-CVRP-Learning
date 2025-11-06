@@ -126,11 +126,11 @@ void Lahc::run_heuristic() {
         const double delta = (current_cost - candidate_cost) / std::max(1.0, std::abs(current_cost));
 
         // Plan A.
-        prog = classify_progress(delta);
+        // prog = classify_progress(delta);
 
         // Plan B. smooth the progress classification using recent surrogate deltas
-        // recent_surrogate_deltas.push(delta);
-        // prog = classify_progress(recent_surrogate_deltas.average());
+        recent_surrogate_deltas.push(delta);
+        prog = classify_progress(recent_surrogate_deltas.average());
 
         // Plan C. combine the two above
         // const double smoothed = 0.5 * delta + 0.5 * recent_surrogate_deltas.average();
