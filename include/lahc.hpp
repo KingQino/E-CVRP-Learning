@@ -12,6 +12,7 @@
 #include "individual.hpp"
 #include "heuristic_interface.hpp"
 #include "stats_interface.hpp"
+#include <deque>
 
 using namespace std;
 
