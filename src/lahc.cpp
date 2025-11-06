@@ -129,12 +129,13 @@ void Lahc::run_heuristic() {
         // prog = classify_progress(delta);
 
         // Plan B. smooth the progress classification using recent surrogate deltas
-        recent_surrogate_deltas.push(delta);
-        prog = classify_progress(recent_surrogate_deltas.average());
+        // recent_surrogate_deltas.push(delta);
+        // prog = classify_progress(recent_surrogate_deltas.average());
 
         // Plan C. combine the two above
-        // const double smoothed = 0.5 * delta + 0.5 * recent_surrogate_deltas.average();
-        // prog = classify_progress(smoothed);
+        recent_surrogate_deltas.push(delta);
+        const double smoothed = 0.5 * delta + 0.5 * recent_surrogate_deltas.average();
+        prog = classify_progress(smoothed);
         act = classify_activity(ratio_successful_moves);
         state_t = to_state_index(prog, act);
 
