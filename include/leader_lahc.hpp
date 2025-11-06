@@ -57,6 +57,7 @@ public:
     /* =========================================================== */
     /* Random walk */
     bool random_walk(const double& history_val);    // Random walk exploration with late acceptance criteria
+    bool action_walk(const double& history_val, int action); // Action-based exploration with late acceptance criteria
 
     static void moveItoJ(int* route, int a, int b);
     [[nodiscard]] bool late_accept(const double& change) const;

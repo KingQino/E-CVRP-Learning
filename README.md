@@ -249,7 +249,11 @@
               }
               END {
                   mean = sum / NR;
-                  variance = (sumsq - sum^2 / NR) / NR;
+                  if (NR > 1) {
+                      variance = (sumsq - sum^2 / NR) / (NR - 1);
+                  } else {
+                      variance = 0;
+                  } 
                   # Handle case when all values are identical (variance ~0)
                   stddev = (variance < 0 ? 0 : sqrt(variance));
                   printf "Mean: %.2f\t\tStd Dev: %.2f\n", mean, stddev;

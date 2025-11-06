@@ -102,40 +102,82 @@ void LeaderLahc::prepare_moves() {
 
 }
 
+bool LeaderLahc::action_walk(const double &history_val, const int action) {
+    history_cost = history_val;
+
+    bool has_moved = false;
+    switch (action) {
+        case 0:
+            has_moved = node_relocation_intra_for_individual(); // M1
+            break;
+        case 1:
+            has_moved = node_relocation_inter_for_individual(); // M2
+            break;
+        case 2:
+            has_moved = node_exchange_intra_for_individual();   // M3
+            break;
+        case 3:
+            has_moved = node_exchange_inter_for_individual();   // M4
+            break;
+        case 4:
+            has_moved = two_opt_intra_for_individual();         // M5
+            break;
+        case 5:
+            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2,
+                int& loading1, int& loading2)
+                {return move8_inter(route1, route2, length1, length2, loading1, loading2);}); // M6
+            break;
+        case 6:
+            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2, int& loading1,
+                int& loading2)
+                {return move9_inter(route1, route2, length1, length2, loading1, loading2);}); // M7
+            break;
+        case 7:
+            has_moved = perform_inter_move_with_empty_route([this](int* route1, int* route2, int& length1, int& length2,
+                int& loading1, int& loading2)
+                {return move1_inter_with_empty_route(route1, route2, length1, length2, loading1, loading2);}); // M8
+            break;
+        default:
+            break;
+    }
+
+    return has_moved;
+}
+
 bool LeaderLahc::random_walk(const double& history_val) {
     history_cost = history_val;
 
     bool has_moved = false;
     switch (move_type_selector(random_engine)) {
         case 0:
-            has_moved = two_opt_intra_for_individual();
+            has_moved = node_relocation_intra_for_individual(); // M1
             break;
         case 1:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move8_inter(route1, route2, length1, length2, loading1, loading2);});
+            has_moved = node_relocation_inter_for_individual(); // M2
             break;
         case 2:
-            has_moved = node_relocation_intra_for_individual();
+            has_moved = node_exchange_intra_for_individual();   // M3
             break;
         case 3:
-            has_moved = node_relocation_inter_for_individual();
+            has_moved = node_exchange_inter_for_individual();   // M4
             break;
         case 4:
-            has_moved = node_exchange_intra_for_individual();
+            has_moved = two_opt_intra_for_individual();         // M5
             break;
         case 5:
-            has_moved = node_exchange_inter_for_individual();
+            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2,
+                int& loading1, int& loading2)
+                {return move8_inter(route1, route2, length1, length2, loading1, loading2);}); // M6
             break;
         case 6:
             has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2, int& loading1,
                 int& loading2)
-                {return move9_inter(route1, route2, length1, length2, loading1, loading2);});
+                {return move9_inter(route1, route2, length1, length2, loading1, loading2);}); // M7
             break;
         case 7:
             has_moved = perform_inter_move_with_empty_route([this](int* route1, int* route2, int& length1, int& length2,
                 int& loading1, int& loading2)
-                {return move1_inter_with_empty_route(route1, route2, length1, length2, loading1, loading2);});
+                {return move1_inter_with_empty_route(route1, route2, length1, length2, loading1, loading2);}); // M8
             break;
         default:
             break;
