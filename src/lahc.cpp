@@ -59,10 +59,16 @@ void Lahc::initialize_heuristic() {
     this->idle_iter = 0L;
     this->ratio_successful_moves = 1.0; // the largest decimal value
     this->num_successful_moves_per_history = static_cast<double>(history_length);
+    this->recent_surrogate_deltas.clear();
 }
 
 void Lahc::run_heuristic() {
     bool within_budget;
+
+    // initialise the previous state and action
+    const auto act0 = classify_activity(ratio_successful_moves);  // which is 1.0 initially
+    prev_state = to_state_index(Progress::P2, act0);
+    prev_action = 0;
 
     do {
 
@@ -78,9 +84,22 @@ void Lahc::run_heuristic() {
 
             flush_row_into_evol_log();
             num_successful_moves_per_history = 0.;
+            q_epsilon = std::max(0.1, q_epsilon * 0.99);
+
+            // save Q-table every history_length iterations
+            save_q_table(restart_idx, iter);
         }
 
-        const bool has_moved = leader->random_walk(history_cost);
+        // ①. construct the current state of
+        // Progress will be computed after the action is taken
+        Activity act = classify_activity(ratio_successful_moves);
+        Progress prog = Progress::P2; // the default value will be updated later
+        int state_t = 0;
+
+        // ②. select and perform an action
+        const int action_t = select_action(prev_state);   // select the action based on the previous state
+        const bool has_moved = leader->action_walk(history_cost, action_t);
+
         if (has_moved) {
             leader->export_individual(current);
             num_successful_moves_per_history++;
@@ -102,6 +121,32 @@ void Lahc::run_heuristic() {
                 *global_best = *current;
             }
         }
+
+        // ③ currently, the actual value change can be got in this round; we can calculate the progress now
+        const double delta = (current_cost - candidate_cost) / std::max(1.0, std::abs(current_cost));
+
+        // Plan A.
+        prog = classify_progress(delta);
+
+        // Plan B. smooth the progress classification using recent surrogate deltas
+        // recent_surrogate_deltas.push(delta);
+        // prog = classify_progress(recent_surrogate_deltas.average());
+
+        // Plan C. combine the two above
+        // const double smoothed = 0.5 * delta + 0.5 * recent_surrogate_deltas.average();
+        // prog = classify_progress(smoothed);
+        act = classify_activity(ratio_successful_moves);
+        state_t = to_state_index(prog, act);
+
+        // ④ define reward
+        const double reward = has_moved ? 1.0 : 0.0; // reward can be 1 if LA rule accepts the move, 0 otherwise
+
+        // ⑤ update Q table using the (prev_state, prev_action) at t-1 iterations
+        update_q(prev_state, prev_action, reward, state_t);
+
+        // ⑥ update previous state and action
+        prev_state = state_t;
+        prev_action = action_t;
 
         within_budget = stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
     } while ((iter < 100'000L || idle_iter < iter / 5) && ratio_successful_moves > 0.001 && within_budget);
@@ -216,3 +261,64 @@ void Lahc::save_log_for_solution() {
     log_solution.close();
 }
 
+int Lahc::select_action(const int state) {
+
+    if (uniform_real_dist(random_engine) < q_epsilon) {
+        // explore
+        std::uniform_int_distribution<int> dist_action(0, kNumActions - 1);
+        return dist_action(random_engine);
+    } else {
+        // exploit
+        double* row = q_table[state];
+        return static_cast<int>(std::max_element(row, row + kNumActions) - row);
+    }
+}
+
+void Lahc::update_q(const int s, const int a, const double reward, const int s_next) {
+    // max_a' Q[s_next, a']
+    const double max_next = *std::max_element(q_table[s_next], q_table[s_next] + kNumActions);
+
+    double& qsa = q_table[s][a];
+    qsa = qsa + q_alpha * (reward + q_gamma * max_next - qsa);
+}
+
+void Lahc::save_q_table(int restart_idx, long iter) const {
+    const fs::path directory = fs::path(preprocessor->params.k_stats_path)
+        / this->name
+        / instance->instance_name_
+        / to_string(seed);
+
+    create_directories_if_not_exists(directory);
+
+    const string file_name = "qtable." + instance->instance_name_ +
+                             ".r" + to_string(restart_idx) +
+                             ".it" + to_string(iter) + ".csv";
+
+    ofstream qlog(directory / file_name);
+    if (!qlog.is_open()) {
+        cerr << "Error: cannot open Q-table log file." << endl;
+        return;
+    }
+
+    qlog << fixed << setprecision(4);
+
+    // Header
+    qlog << "State,";
+    for (int a = 0; a < kNumActions; ++a) {
+        qlog << "M" << a;
+        if (a < kNumActions - 1) qlog << ",";
+    }
+    qlog << "\n";
+
+    // Data
+    for (int s = 0; s < kNumStates; ++s) {
+        qlog << "S" << s << ",";
+        for (int a = 0; a < kNumActions; ++a) {
+            qlog << q_table[s][a];
+            if (a < kNumActions - 1) qlog << ",";
+        }
+        qlog << "\n";
+    }
+
+    qlog.close();
+}
