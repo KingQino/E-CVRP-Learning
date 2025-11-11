@@ -84,11 +84,12 @@ void Lahc::run_heuristic() {
 
             flush_row_into_evol_log();
             num_successful_moves_per_history = 0.;
-            q_epsilon = std::max(0.1, q_epsilon * 0.99);
+            // q_epsilon = std::max(0.1, q_epsilon * 0.99);
 
             // save Q-table every history_length iterations
             save_q_table(restart_idx, iter);
         }
+        q_epsilon = std::max(0.1, q_epsilon * 0.99);
 
         // ①. construct the current state of
         // Progress will be computed after the action is taken
