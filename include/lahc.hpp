@@ -73,11 +73,10 @@ public:
     enum class Activity : uint8_t {
         A0 = 0, // Low Activity, <= 20%
         A1,     // Medium Activity, <= 50%
-        A2,     // High Activity, <= 80%
-        A3      // Very High Activity, > 80%
+        A2      // High Activity, <= 100%
     };
 
-    static constexpr int kNumStates = 12;   // 3 progress × 4 activity
+    static constexpr int kNumStates = 9;   // 3 progress × 3 activity
     static constexpr int kNumActions = 8;   // number of operators / actions
     double q_table[kNumStates][kNumActions] = {{0.0}};
     double q_alpha = 0.2;    // learning rate
@@ -118,13 +117,12 @@ public:
     static inline Activity classify_activity(const double a) {
         if (a <= 0.2)          return Activity::A0;
         if (a <= 0.5)          return Activity::A1;
-        if (a <= 0.8)          return Activity::A2;
-        return Activity::A3;
+        return Activity::A2;
     }
     static inline int to_state_index(Progress p, Activity a) {
         const int pi = static_cast<int>(p);  // 0..2
-        const int ai = static_cast<int>(a);  // 0..3
-        return pi * 4 + ai;                  // 0..11
+        const int ai = static_cast<int>(a);  // 0..2
+        return pi * 3 + ai;                  // 0..8
     }
 
 };

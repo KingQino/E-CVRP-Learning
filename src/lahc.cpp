@@ -305,7 +305,7 @@ void Lahc::save_q_table(int restart_idx, long iter) const {
     // Header
     qlog << "State,";
     for (int a = 0; a < kNumActions; ++a) {
-        qlog << "M" << a;
+        qlog << "A" << a;
         if (a < kNumActions - 1) qlog << ",";
     }
     qlog << "\n";
