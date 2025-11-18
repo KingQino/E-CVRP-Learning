@@ -22,6 +22,14 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
 
+    prev_state = -1;
+    prev_action = -1;
+    q_alpha = preprocessor->params.q_alpha;
+    q_gamma = preprocessor->params.q_gamma;
+    q_epsilon = preprocessor->params.q_epsilon_start;
+    q_epsilon_decay = preprocessor->params.q_epsilon_decay;
+    q_epsilon_min = preprocessor->params.q_epsilon_min;
+
     initializer = new Initializer(random_engine, instance, preprocessor);
     leader = new LeaderLahc(random_engine, instance, preprocessor);
     follower = new Follower(instance, preprocessor);
@@ -83,7 +91,7 @@ void Lahc::run_heuristic() {
 
             flush_row_into_evol_log();
             num_successful_moves_per_history = 0.;
-            q_epsilon = std::max(0.1, q_epsilon * 0.99);
+            q_epsilon = std::max(q_epsilon_min, q_epsilon * q_epsilon_decay);
 
             // save Q-table every history_length iterations
             save_q_table(restart_idx, iter);

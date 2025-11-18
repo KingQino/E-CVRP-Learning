@@ -78,12 +78,14 @@ public:
     static constexpr int kNumStates = 9;   // 3 progress × 3 activity
     static constexpr int kNumActions = 8;   // number of operators / actions
     double q_table[kNumStates][kNumActions] = {{0.0}};
-    double q_alpha = 0.2;    // learning rate
-    double q_gamma = 0.95;   // discount
-    double q_epsilon = 0.4;  // epsilon-greedy
+    double q_alpha;         // learning rate
+    double q_gamma;         // discount
+    double q_epsilon;       // epsilon-greedy
+    double q_epsilon_decay; // decay rate
+    double q_epsilon_min;   // minimum epsilon
 
-    int prev_state = -1;
-    int prev_action = -1;
+    int prev_state;         // previous state
+    int prev_action;        // previous action
 
     FixedWindowDeque recent_surrogate_deltas = FixedWindowDeque(50); // recent surrogate objective deltas for progress axis
 

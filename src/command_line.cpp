@@ -60,6 +60,11 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.low_opt_trigger_margin = get_double("low_margin", params.low_opt_trigger_margin);
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
+        params.q_alpha = get_double("q_alpha", params.q_alpha);
+        params.q_gamma = get_double("q_gamma", params.q_gamma);
+        params.q_epsilon_start = get_double("q_epsilon_start", params.q_epsilon_start);
+        params.q_epsilon_decay = get_double("q_epsilon_decay", params.q_epsilon_decay);
+        params.q_epsilon_min = get_double("q_epsilon_min", params.q_epsilon_min);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -86,7 +91,12 @@ void CommandLine::display_help() {
               << "  -max_attempts [int]          : LAHC max attempts (default: 25)\n"
               << "  -low_margin [double]         : LAHC threshold for triggering lower optimisation, >= 1.0 (default: 1.10)\n"
               << "  -noise_lb [double]           : LAHC lower bound of noise range for history list value (default: 0.95)\n"
-              << "  -noise_ub [double]           : LAHC upper bound of noise range for history list value (default: 1.05)\n";
+              << "  -noise_ub [double]           : LAHC upper bound of noise range for history list value (default: 1.05)\n"
+              << "  -q_alpha [double]            : LAHC Q-learning learning rate (default: 0.2)\n"
+              << "  -q_gamma [double]            : LAHC Q-learning discount factor (default: 0.95)\n"
+              << "  -q_epsilon_start [double]    : LAHC Q-learning epsilon-greedy initial value (default: 0.4)\n"
+              << "  -q_epsilon_decay [double]    : LAHC Q-learning epsilon decay rate (default: 0.99)\n"
+              << "  -q_epsilon_min [double]      : LAHC Q-learning minimum epsilon value (default: 0.1)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
