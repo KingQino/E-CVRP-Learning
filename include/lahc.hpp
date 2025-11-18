@@ -84,9 +84,6 @@ public:
     double q_epsilon_decay; // decay rate
     double q_epsilon_min;   // minimum epsilon
 
-    int prev_state;         // previous state
-    int prev_action;        // previous action
-
     FixedWindowDeque recent_surrogate_deltas = FixedWindowDeque(50); // recent surrogate objective deltas for progress axis
 
     // ==============================================================================

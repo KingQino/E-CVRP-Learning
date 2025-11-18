@@ -22,8 +22,6 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
 
-    prev_state = -1;
-    prev_action = -1;
     q_alpha = preprocessor->params.q_alpha;
     q_gamma = preprocessor->params.q_gamma;
     q_epsilon = preprocessor->params.q_epsilon_start;
@@ -72,10 +70,9 @@ void Lahc::initialize_heuristic() {
 void Lahc::run_heuristic() {
     bool within_budget;
 
-    // initialise the previous state and action
+    // initialise the current state and action (we assume that the initial delta is high)
     const auto act0 = classify_activity(ratio_successful_moves);  // which is 1.0 initially
-    prev_state = to_state_index(Progress::P2, act0);
-    prev_action = 0;
+    int state = to_state_index(Progress::P2, act0);
 
     do {
 
@@ -97,15 +94,9 @@ void Lahc::run_heuristic() {
             save_q_table(restart_idx, iter);
         }
 
-        // ①. construct the current state of
-        // Progress will be computed after the action is taken
-        Activity act = classify_activity(ratio_successful_moves);
-        Progress prog = Progress::P2; // the default value will be updated later
-        int state_t = 0;
-
         // ②. select and perform an action
-        const int action_t = select_action(prev_state);   // select the action based on the previous state
-        const bool has_moved = leader->action_walk(history_cost, action_t);
+        const int action = select_action(state);   // select the action based on the previous state
+        const bool has_moved = leader->action_walk(history_cost, action);
 
         if (has_moved) {
             leader->export_individual(current);
@@ -129,11 +120,17 @@ void Lahc::run_heuristic() {
             }
         }
 
-        // ③ currently, the actual value change can be got in this round; we can calculate the progress now
+        // ③ define reward
+        const double reward = has_moved ? 1.0 : 0.0; // reward can be 1 if LA rule accepts the move, 0 otherwise
+
+        // ④ currently, the actual value change can be got in this round; we can calculate the progress now
         const double delta = (current_cost - candidate_cost) / std::max(1.0, std::abs(current_cost));
+        const Progress prog = classify_progress(delta);
+        const Activity act = classify_activity(ratio_successful_moves);
+        const int next_state = to_state_index(prog, act);
 
         // Plan A.
-        prog = classify_progress(delta);
+        // prog = classify_progress(delta);
 
         // Plan B. smooth the progress classification using recent surrogate deltas
         // recent_surrogate_deltas.push(delta);
@@ -142,18 +139,12 @@ void Lahc::run_heuristic() {
         // Plan C. combine the two above
         // const double smoothed = 0.5 * delta + 0.5 * recent_surrogate_deltas.average();
         // prog = classify_progress(smoothed);
-        act = classify_activity(ratio_successful_moves);
-        state_t = to_state_index(prog, act);
 
-        // ④ define reward
-        const double reward = has_moved ? 1.0 : 0.0; // reward can be 1 if LA rule accepts the move, 0 otherwise
+        // ⑤ update Q table using the (state, action) at t iterations
+        update_q(state, action, reward, next_state);
 
-        // ⑤ update Q table using the (prev_state, prev_action) at t-1 iterations
-        update_q(prev_state, prev_action, reward, state_t);
-
-        // ⑥ update previous state and action
-        prev_state = state_t;
-        prev_action = action_t;
+        // ⑥ update state, move on to the next iteration
+        state = next_state;
 
         within_budget = stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
     } while ((iter < 100'000L || idle_iter < iter / 50) && ratio_successful_moves > 0.001 && within_budget);
