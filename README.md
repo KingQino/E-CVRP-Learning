@@ -60,11 +60,16 @@
      -low_margin [double]   : margin is the best upper cost for lower optimisation, >= 1.0 (default: 1.10)
      -noise_lb [double]     : lower bound of noise range for history list value (default: 0.95)
      -noise_ub [double]     : upper bound of noise range for history list value (default: 1.05)
+     -q_alpha [double]            : LAHC Q-learning learning rate (default: 0.2)
+     -q_gamma [double]            : LAHC Q-learning discount factor (default: 0.95)
+     -q_epsilon_start [double]    : LAHC Q-learning epsilon-greedy initial value (default: 0.4)
+     -q_epsilon_decay [double]    : LAHC Q-learning epsilon decay rate (default: 0.99)
+     -q_epsilon_min [double]      : LAHC Q-learning minimum epsilon value (default: 0.1)
    /* ===============================================================================*/
    ```
-
+   
    Instance names `-ins`
-
+   
    ```
    E-n22-k4.evrp
    E-n23-k3.evrp
@@ -157,7 +162,7 @@
 
 | Methods  | Stop Criteria | Language/Tool | Code Available |
 | -------- | ------------- | ------------- | -------------- |
-| MILP     | Max Evals     | Gurobi        | --             |
+| MILP     | Max Evals     | Gurobi        | No             |
 | VNS      | Max Evals     | C++           | Yes            |
 | SA       | Max Evals     | C++           | No             |
 | GA       | Max Evals     | C++           | Yes            |
@@ -205,6 +210,86 @@
 
 ## Script
 
+- Submit these tasks to HPC sulic - `setup.sh`
+
+  ```sh
+  !/bin/bash
+  
+  # Target directories
+  directories=$(ls -d */ | grep -Ev '^(A|B)/')
+  
+  # Check if any directories were found
+  if [ -z "$directories" ]; then
+      echo "No directories found."
+      exit 1
+  fi
+  
+  # Loop through each directory to set up build structure and create script.slurm
+  for dir in $directories; do
+      # Remove trailing slash from directory name
+      dir=${dir%/}
+  
+      # Check if the directory exists
+      if [ -d "$dir" ]; then
+          # Define paths for build and log folders
+          build_dir="$dir/build"
+          log_dir="$build_dir/log"
+  
+          # Create the build and log directories if they don't exist
+          mkdir -p "$log_dir"
+          echo "Created '$log_dir'."
+  
+          # Copy parameters.txt into the build folder
+          if [ -f "parameters.txt" ]; then
+              cp parameters.txt "$build_dir"
+              echo "Copied 'parameters.txt' to '$build_dir'."
+          else
+              echo "'parameters.txt' not found in the current directory."
+          fi
+  
+          # Create script.slurm with dynamic content
+          cat > "$build_dir/script.slurm" <<EOL
+  #!/bin/bash
+  
+  # Slurm job options (job-name, compute nodes, job time)
+  #SBATCH --job-name=L-$dir                              # Job name set to the parent directory name
+  #SBATCH --output=$(pwd)/$log_dir/slurm-%A_%a.out       # Output log file path in the log folder
+  #SBATCH --time=48:0:0                                  # Request 48 hours of compute time
+  #SBATCH --nodes=1                                      # Request 1 node
+  #SBATCH --tasks-per-node=1                             # One task per node
+  #SBATCH --cpus-per-task=10                             # Each task uses 10 CPUs (threads)
+  #SBATCH --mem-per-cpu=1G                               # Memory per CPU
+  #SBATCH --account=su008-exx866
+  #SBATCH --array=0-16
+  
+  # Load necessary modules
+  module load GCC/13.3.0 OpenMPI/5.0.3
+  
+  
+  # Load cases from parameters.txt
+  mapfile -t cases < "parameters.txt"        # Load parameters.txt from the build directory
+  CASE="\${cases[\$SLURM_ARRAY_TASK_ID]}"
+  
+  # Run the specified command with case argument
+  srun ./Run -alg lahc -ins "\$CASE" -log 1 -stp 0 -mth 1 -his_len 5723 -max_attempts 60 -low_margin 1.01 -noise_lb 0.95 -noise_ub 1.05
+  EOL
+  
+          echo "Generated 'script.slurm' in '$build_dir'."
+  
+          # Navigate to build_dir, run cmake and make commands
+          (
+              cd "$build_dir" || exit
+              ml GCCcore/13.3.0 CMake/3.29.3 GCC/13.3.0 OpenMPI/5.0.3
+              cmake  ..
+              make
+              sbatch script.slurm
+          )
+      else
+          echo "Directory '$dir' does not exist."
+      fi
+  done
+  ```
+  
 - Update statistical results - `./stats/[Algorithm]/update_all_stats.sh`
 
   ```sh
