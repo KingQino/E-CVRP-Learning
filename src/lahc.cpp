@@ -71,8 +71,7 @@ void Lahc::run_heuristic() {
     bool within_budget;
 
     // initialise the current state and action (we assume that the initial delta is high)
-    const auto act0 = classify_activity(ratio_successful_moves);  // which is 1.0 initially
-    int state = to_state_index(Progress::P2, act0);
+    int state = to_state_index(Progress::P2, Activity::A2); // assume initial progress is stagnating
 
     do {
 
@@ -261,7 +260,41 @@ void Lahc::save_log_for_solution() {
 
 int Lahc::select_action(const int state) {
 
-    if (uniform_real_dist(random_engine) < q_epsilon) {
+    // 1. baseline: use the globally maintained epsilon
+    double effective_eps = q_epsilon;
+
+    // 2. detect stagnation
+    bool stagnating = false;
+
+    // (a) many consecutive non-improving iterations
+    if (iter > 0 && idle_iter > iter / 50) {
+        stagnating = true;
+    }
+
+    // (b) macro progress state: P0 or P1  (non-improving / worsening)
+    //
+    // state is encoded as: state = progress * NumActivityStates + activity
+    // with Progress ∈ {P0,P1,P2} and Activity ∈ {A0,A1,A2},
+    // so NumActivityStates = 3 and:
+    //   state 0–2: P0
+    //   state 3–5: P1
+    //   state 6–8: P2
+    constexpr int num_activity_states = 3; // A0, A1, A2
+    int progress_idx = state / num_activity_states; // 0=P0, 1=P1, 2=P2
+
+    if (progress_idx <= 1) { // P0 or P1
+        stagnating = true;
+    }
+
+    // 3. if stagnating, temporarily boost exploration
+    if (stagnating) {
+        // do NOT modify q_epsilon itself; only increase the effective epsilon
+        constexpr double stagnation_eps = 0.5;   // you can adjust this later if needed
+        effective_eps = std::max(effective_eps, stagnation_eps);
+    }
+
+    // 4. epsilon-greedy using effective_eps
+    if (uniform_real_dist(random_engine) < effective_eps) {
         // explore
         std::uniform_int_distribution<int> dist_action(0, kNumActions - 1);
         return dist_action(random_engine);
