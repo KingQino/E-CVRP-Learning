@@ -263,37 +263,44 @@ int Lahc::select_action(const int state) {
     // 1. baseline: use the globally maintained epsilon
     double effective_eps = q_epsilon;
 
-    // 2. detect stagnation
+    // 2. compute progress & activity indices from the state id
+    // state = progress * NumActivityStates + activity
+    // with Progress ∈ {P0,P1,P2} and Activity ∈ {A0,A1,A2}
+    constexpr int num_activity_states = 3; // A0, A1, A2
+    const int progress_idx  = state / num_activity_states; // 0=P0, 1=P1, 2=P2
+    const int activity_idx  = state % num_activity_states; // 0=A0, 1=A1, 2=A2
+
+    // 3. detect strong stagnation (more conservative than before)
     bool stagnating = false;
 
-    // (a) many consecutive non-improving iterations
-    if (iter > 0 && idle_iter > iter / 50) {
-        stagnating = true;
+    // Only consider boosting after some warm-up:
+    // at least one history window has passed, so statistics are meaningful.
+    if (iter > history_length) {
+
+        const bool low_progress   = (progress_idx <= 1);   // P0 or P1
+        const bool low_activity   = (activity_idx == 0);   // A0 only
+        const bool long_idle      = (iter > 0 && idle_iter > iter / 50);
+        const bool in_exploit_reg = (q_epsilon <= 0.2);    // already in low-epsilon phase
+
+        // Condition 1: clearly stuck region: low progress + low activity + already exploiting
+        if (low_progress && low_activity && in_exploit_reg) {
+            stagnating = true;
+        }
+
+        // Condition 2: or your original idle-based stagnation detector says "stuck"
+        if (long_idle) {
+            stagnating = true;
+        }
     }
 
-    // (b) macro progress state: P0 or P1  (non-improving / worsening)
-    //
-    // state is encoded as: state = progress * NumActivityStates + activity
-    // with Progress ∈ {P0,P1,P2} and Activity ∈ {A0,A1,A2},
-    // so NumActivityStates = 3 and:
-    //   state 0–2: P0
-    //   state 3–5: P1
-    //   state 6–8: P2
-    constexpr int num_activity_states = 3; // A0, A1, A2
-    int progress_idx = state / num_activity_states; // 0=P0, 1=P1, 2=P2
-
-    if (progress_idx <= 1) { // P0 or P1
-        stagnating = true;
-    }
-
-    // 3. if stagnating, temporarily boost exploration
+    // 4. if stagnating, temporarily boost exploration
     if (stagnating) {
         // do NOT modify q_epsilon itself; only increase the effective epsilon
-        constexpr double stagnation_eps = 0.5;   // you can adjust this later if needed
+        constexpr double stagnation_eps = 0.5;   // can be adjusted later if needed
         effective_eps = std::max(effective_eps, stagnation_eps);
     }
 
-    // 4. epsilon-greedy using effective_eps
+    // 5. epsilon-greedy using effective_eps
     if (uniform_real_dist(random_engine) < effective_eps) {
         // explore
         std::uniform_int_distribution<int> dist_action(0, kNumActions - 1);
