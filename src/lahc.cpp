@@ -90,7 +90,7 @@ void Lahc::run_heuristic() {
             q_epsilon = std::max(q_epsilon_min, q_epsilon * q_epsilon_decay);
 
             // save Q-table every history_length iterations
-            save_q_table(restart_idx, iter);
+            // save_q_table(restart_idx, iter);
         }
 
         // ②. select and perform an action
