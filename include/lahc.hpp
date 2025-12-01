@@ -83,6 +83,7 @@ public:
     double q_epsilon;       // epsilon-greedy
     double q_epsilon_decay; // decay rate
     double q_epsilon_min;   // minimum epsilon
+    double q_stagnation_eps;// the boosting epsilon value when detecting stagnation
 
     FixedWindowDeque recent_surrogate_deltas = FixedWindowDeque(50); // recent surrogate objective deltas for progress axis
 

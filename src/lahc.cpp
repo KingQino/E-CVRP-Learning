@@ -27,6 +27,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     q_epsilon = preprocessor->params.q_epsilon_start;
     q_epsilon_decay = preprocessor->params.q_epsilon_decay;
     q_epsilon_min = preprocessor->params.q_epsilon_min;
+    q_stagnation_eps = preprocessor->params.q_stagnation_eps;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     leader = new LeaderLahc(random_engine, instance, preprocessor);
@@ -289,8 +290,8 @@ int Lahc::select_action(const int state) {
     // 3. if stagnating, temporarily boost exploration
     if (stagnating) {
         // do NOT modify q_epsilon itself; only increase the effective epsilon
-        constexpr double stagnation_eps = 0.5;   // you can adjust this later if needed
-        effective_eps = std::max(effective_eps, stagnation_eps);
+        // constexpr double stagnation_eps = 0.5;   // you can adjust this later if needed
+        effective_eps = std::max(effective_eps, q_stagnation_eps);
     }
 
     // 4. epsilon-greedy using effective_eps

@@ -65,6 +65,7 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.q_epsilon_start = get_double("q_epsilon_start", params.q_epsilon_start);
         params.q_epsilon_decay = get_double("q_epsilon_decay", params.q_epsilon_decay);
         params.q_epsilon_min = get_double("q_epsilon_min", params.q_epsilon_min);
+        params.q_stagnation_eps = get_double("q_stagnation_eps", params.q_stagnation_eps);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -96,7 +97,8 @@ void CommandLine::display_help() {
               << "  -q_gamma [double]            : LAHC Q-learning discount factor (default: 0.95)\n"
               << "  -q_epsilon_start [double]    : LAHC Q-learning epsilon-greedy initial value (default: 0.4)\n"
               << "  -q_epsilon_decay [double]    : LAHC Q-learning epsilon decay rate (default: 0.99)\n"
-              << "  -q_epsilon_min [double]      : LAHC Q-learning minimum epsilon value (default: 0.1)\n";
+              << "  -q_epsilon_min [double]      : LAHC Q-learning minimum epsilon value (default: 0.1)\n"
+              << "  -q_stagnation_eps [double]   : LAHC Q-learning stagnation epsilon boost (default: 0.5)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 

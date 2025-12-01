@@ -36,6 +36,7 @@ struct Parameters {
     double q_epsilon_start;             // LAHC: Q-learning epsilon-greedy parameter, initial value
     double q_epsilon_decay;             // LAHC: Decay rate for epsilon after each iteration or history length iterations
     double q_epsilon_min;               // LAHC: Minimum value for epsilon
+    double q_stagnation_eps;            // LAHC: The boosting epsilon value when detecting stagnation
 
     // Constructor: Initializes default values
     Parameters() :
@@ -59,6 +60,7 @@ struct Parameters {
         q_epsilon_start = 0.4;
         q_epsilon_decay = 0.99;
         q_epsilon_min = 0.1;
+        q_stagnation_eps = 0.5;
     }
 };
 
