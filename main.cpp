@@ -19,13 +19,13 @@ using namespace magic_enum;
 
 #define MAX_TRIALS 10
 
-void run_algorithm(const int run, const Parameters* params, vector<double>& perf_of_trials) {
+void run_algorithm(const int run, const Parameters* params, const int seed, vector<double>& perf_of_trials) {
     auto* instance = new Case(params->k_data_path, params->instance);
     auto* preprocessor = new Preprocessor(*instance, *params);
 
     switch (params->algorithm) {
         case Algorithm::LAHC: {
-            const auto lahc = new Lahc(run, instance, preprocessor);
+            const auto lahc = new Lahc(seed, instance, preprocessor);
             const double final_cost = lahc->run();  // 先计算，后记录
 
             // Prevent race condition on shared vector
@@ -58,11 +58,11 @@ int main(int argc, char* argv[]) {
 
     // === 3. Algorithm running ===
     if (!params.enable_multithreading) {
-        run_algorithm(1, &params, std::ref(perf_of_trials));
+        run_algorithm(1, &params, params.seed, std::ref(perf_of_trials));
     } else {
         #pragma omp parallel for default(none) shared(params, perf_of_trials)
         for (int run = 1; run <= MAX_TRIALS; ++run) {
-            run_algorithm(run, &params, perf_of_trials);
+            run_algorithm(run, &params, run, perf_of_trials);
         }
     }
 
