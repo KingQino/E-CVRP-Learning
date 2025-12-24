@@ -66,15 +66,17 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // === 4. Determining file path ===
-    fs::path stats_dir = fs::path(params.k_stats_path) /
-                         enum_name(params.algorithm) /
-                         params.instance.substr(0, params.instance.find('.'));
-    fs::path stats_file = stats_dir / ("stats." + params.instance);
+    if (params.enable_logging) {
+        // === 4. Determining file path ===
+        fs::path stats_dir = fs::path(params.k_stats_path) /
+                             enum_name(params.algorithm) /
+                             params.instance.substr(0, params.instance.find('.'));
+        fs::path stats_file = stats_dir / ("stats." + params.instance);
 
-    // === 5. Saving statistical info ===
-    StatsInterface::create_directories_if_not_exists(stats_dir);
-    StatsInterface::stats_for_multiple_trials(stats_file, perf_of_trials);
+        // === 5. Saving statistical info ===
+        StatsInterface::create_directories_if_not_exists(stats_dir);
+        StatsInterface::stats_for_multiple_trials(stats_file, perf_of_trials);
+    }
 
     // === 6. Console output ===
     if (!params.enable_multithreading) {
