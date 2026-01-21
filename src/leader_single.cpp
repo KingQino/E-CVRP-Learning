@@ -5,11 +5,11 @@
 #include "leader_single.hpp"
 #include <unordered_set>
 
-bool LeaderLahc::greedy_accept(const double &change, [[maybe_unused]] const double &temperature) {
+bool LeaderSingle::greedy_accept(const double &change, [[maybe_unused]] const double &temperature) {
     return change < -EPSILON;
 }
 
-LeaderLahc::LeaderLahc(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
+LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : instance(instance),
       preprocessor(preprocessor),
       random_engine(engine){
@@ -39,7 +39,7 @@ LeaderLahc::LeaderLahc(std::mt19937& engine, Case *instance, Preprocessor *prepr
     std::iota(greedy_move_indices.begin(), greedy_move_indices.end(), 0);
 }
 
-LeaderLahc::~LeaderLahc() {
+LeaderSingle::~LeaderSingle() {
     for (int i = 0; i < route_cap; ++i) {
         delete[] routes[i];
     }
@@ -51,7 +51,7 @@ LeaderLahc::~LeaderLahc() {
     delete[] temp_r2;
 }
 
-void LeaderLahc::prepare_temp_buffers(const int required_size) {
+void LeaderSingle::prepare_temp_buffers(const int required_size) {
     if (temp_buffer_size >= required_size) return;
 
     delete[] temp_r1;
@@ -62,7 +62,7 @@ void LeaderLahc::prepare_temp_buffers(const int required_size) {
     temp_buffer_size = required_size;
 }
 
-void LeaderLahc::prepare_moves() {
+void LeaderSingle::prepare_moves() {
     intra_greedy_moves = {
         [this](int* r, const int l, const double t){ return move1_intra_impro(r, l, greedy_accept, t); },
         [this](int* r, const int l, const double t){ return move2_intra_impro(r, l, greedy_accept, t); },
@@ -102,7 +102,7 @@ void LeaderLahc::prepare_moves() {
 
 }
 
-bool LeaderLahc::action_walk(const double &history_val, const int action) {
+bool LeaderSingle::action_walk(const double &history_val, const int action) {
     history_cost = history_val;
 
     bool has_moved = false;
@@ -144,7 +144,7 @@ bool LeaderLahc::action_walk(const double &history_val, const int action) {
     return has_moved;
 }
 
-bool LeaderLahc::random_walk(const double& history_val) {
+bool LeaderSingle::random_walk(const double& history_val) {
     history_cost = history_val;
 
     bool has_moved = false;
@@ -186,7 +186,7 @@ bool LeaderLahc::random_walk(const double& history_val) {
     return has_moved;
 }
 
-void LeaderLahc::load_individual(const Individual* ind) {
+void LeaderSingle::load_individual(const Individual* ind) {
     clean();
 
     this->upper_cost = ind->upper_cost;;
@@ -198,7 +198,7 @@ void LeaderLahc::load_individual(const Individual* ind) {
     }
 }
 
-void LeaderLahc::export_individual(Individual* ind) const {
+void LeaderSingle::export_individual(Individual* ind) const {
     ind->upper_cost = this->upper_cost;
     ind->num_routes = this->num_routes;
     memcpy(ind->num_nodes_per_route, this->num_nodes_per_route, sizeof(int) * this->route_cap);
@@ -208,11 +208,11 @@ void LeaderLahc::export_individual(Individual* ind) const {
     }
 }
 
-bool LeaderLahc::late_accept(const double &change) const {
+bool LeaderSingle::late_accept(const double &change) const {
     return upper_cost + change < history_cost || change <= -EPSILON;
 }
 
-bool LeaderLahc::two_opt_for_single_route(int* route, const int length) {
+bool LeaderSingle::two_opt_for_single_route(int* route, const int length) {
     if (length < 5) return false;
 
     bool is_accepted = false;
@@ -240,7 +240,7 @@ bool LeaderLahc::two_opt_for_single_route(int* route, const int length) {
     return is_accepted;
 }
 
-bool LeaderLahc::two_opt_intra_for_individual() {
+bool LeaderSingle::two_opt_intra_for_individual() {
     bool is_moved = false;
     int search_depth = 0;
 
@@ -256,7 +256,7 @@ bool LeaderLahc::two_opt_intra_for_individual() {
     return is_moved;
 }
 
-bool LeaderLahc::node_relocation_for_single_route(int *route, const int length) {
+bool LeaderSingle::node_relocation_for_single_route(int *route, const int length) {
     if (length <= 4) return false;
 
     bool is_accepted = false;
@@ -296,7 +296,7 @@ bool LeaderLahc::node_relocation_for_single_route(int *route, const int length) 
     return is_accepted;
 }
 
-bool LeaderLahc::node_relocation_intra_for_individual() {
+bool LeaderSingle::node_relocation_intra_for_individual() {
     bool is_moved = false;
     int search_depth = 0;
 
@@ -312,7 +312,7 @@ bool LeaderLahc::node_relocation_intra_for_individual() {
     return is_moved;
 }
 
-void LeaderLahc::moveItoJ(int* route, const int a, const int b) {
+void LeaderSingle::moveItoJ(int* route, const int a, const int b) {
     const int x = route[a];
     if (a < b) {
         for (int i = a; i < b; i++) {
@@ -327,7 +327,7 @@ void LeaderLahc::moveItoJ(int* route, const int a, const int b) {
     }
 }
 
-bool LeaderLahc::node_relocation_between_two_routes(int *route1, int *route2, int &length1, int &length2,
+bool LeaderSingle::node_relocation_between_two_routes(int *route1, int *route2, int &length1, int &length2,
                                                      int &loading1, int &loading2) {
     if (length1 < 3 || length2 < 3) return false;
 
@@ -374,7 +374,7 @@ bool LeaderLahc::node_relocation_between_two_routes(int *route1, int *route2, in
     return is_accepted;
 }
 
-bool LeaderLahc::node_relocation_inter_for_individual() {
+bool LeaderSingle::node_relocation_inter_for_individual() {
     if (num_routes == 1) return false;
 
     bool is_moved = false;
@@ -406,7 +406,7 @@ bool LeaderLahc::node_relocation_inter_for_individual() {
     return is_moved;
 }
 
-bool LeaderLahc::node_exchange_for_single_route(int *route, const int length) {
+bool LeaderSingle::node_exchange_for_single_route(int *route, const int length) {
     if (length < 6) return false;
 
     bool is_accepted = false;
@@ -436,7 +436,7 @@ bool LeaderLahc::node_exchange_for_single_route(int *route, const int length) {
     return is_accepted;
 }
 
-bool LeaderLahc::node_exchange_intra_for_individual() {
+bool LeaderSingle::node_exchange_intra_for_individual() {
     bool is_moved = false;
     int search_depth = 0;
 
@@ -453,7 +453,7 @@ bool LeaderLahc::node_exchange_intra_for_individual() {
 }
 
 
-bool LeaderLahc::node_exchange_between_two_routes(int* route1, int* route2, const int length1, const int length2,
+bool LeaderSingle::node_exchange_between_two_routes(int* route1, int* route2, const int length1, const int length2,
     int& loading1, int& loading2) {
     if (length1 < 3 || length2 < 3) return false;
 
@@ -490,7 +490,7 @@ bool LeaderLahc::node_exchange_between_two_routes(int* route1, int* route2, cons
     return is_accepted;
 }
 
-bool LeaderLahc::node_exchange_inter_for_individual() {
+bool LeaderSingle::node_exchange_inter_for_individual() {
     if (num_routes == 1) return false;
 
     bool is_moved = false;
@@ -518,7 +518,7 @@ bool LeaderLahc::node_exchange_inter_for_individual() {
     return is_moved;
 }
 
-void LeaderLahc::clean() {
+void LeaderSingle::clean() {
     this->num_routes = 0;
     this->upper_cost = 0.;
     this->history_cost = 0.;
@@ -530,7 +530,7 @@ void LeaderLahc::clean() {
     }
 }
 
-void LeaderLahc::clean_empty_routes(const int r1, const int r2) {
+void LeaderSingle::clean_empty_routes(const int r1, const int r2) {
     auto remove_if_empty = [&](const int route) {
         if (demand_sum_per_route[route] == 0 && num_routes > 0) {
             const int last = num_routes - 1;
@@ -553,7 +553,7 @@ void LeaderLahc::clean_empty_routes(const int r1, const int r2) {
     std::fill(demand_sum_per_route + num_routes, demand_sum_per_route + route_cap, 0);
 }
 
-bool LeaderLahc::perform_intra_move(const std::function<bool(int *, int)>& move_func) const {
+bool LeaderSingle::perform_intra_move(const std::function<bool(int *, int)>& move_func) const {
     if (num_routes < 1) return false;
 
     bool is_moved = false;
@@ -570,7 +570,7 @@ bool LeaderLahc::perform_intra_move(const std::function<bool(int *, int)>& move_
     return is_moved;
 }
 
-bool LeaderLahc::perform_inter_move(const std::function<bool(int *, int *, int &, int &, int &, int &)>& move_func) {
+bool LeaderSingle::perform_inter_move(const std::function<bool(int *, int *, int &, int &, int &, int &)>& move_func) {
     if (num_routes <= 1) return false;
 
     bool is_moved = false;
@@ -597,7 +597,7 @@ bool LeaderLahc::perform_inter_move(const std::function<bool(int *, int *, int &
     return is_moved;
 }
 
-bool LeaderLahc::perform_inter_move_with_empty_route(const std::function<bool(int *, int *, int &, int &, int &, int &)> &move_func) {
+bool LeaderSingle::perform_inter_move_with_empty_route(const std::function<bool(int *, int *, int &, int &, int &, int &)> &move_func) {
     if (num_routes < 1) return false;
 
     bool is_moved = false;
@@ -620,7 +620,7 @@ bool LeaderLahc::perform_inter_move_with_empty_route(const std::function<bool(in
     return is_moved;
 }
 
-bool LeaderLahc::move8_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2) {
+bool LeaderSingle::move8_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2) {
     if (length1 < 3 || length2 < 3) return false;
 
     memset(temp_r1, 0, sizeof(int) * node_cap);
@@ -678,7 +678,7 @@ bool LeaderLahc::move8_inter(int* route1, int* route2, int& length1, int& length
     return has_moved;
 }
 
-bool LeaderLahc::move9_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2) {
+bool LeaderSingle::move9_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2) {
     if (length1 < 3 || length2 < 3) return false;
 
     memset(temp_r1, 0, sizeof(int) * node_cap);
@@ -731,7 +731,7 @@ bool LeaderLahc::move9_inter(int* route1, int* route2, int& length1, int& length
     return has_moved;
 }
 
-bool LeaderLahc::move1_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2, int &loading1,
+bool LeaderSingle::move1_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2, int &loading1,
                                                int &loading2) {
     if (length1 < 4 || length2 != 0) return false; // make sure it won't generate empty route
 
@@ -765,7 +765,7 @@ bool LeaderLahc::move1_inter_with_empty_route(int *route1, int *route2, int &len
     return has_moved;
 }
 
-void LeaderLahc::fully_greedy_local_optimum(Individual *ind) {
+void LeaderSingle::fully_greedy_local_optimum(Individual *ind) {
     load_individual(ind);
 
     bool improvement_found = true;
@@ -802,7 +802,7 @@ void LeaderLahc::fully_greedy_local_optimum(Individual *ind) {
     export_individual(ind);
 }
 
-bool LeaderLahc::perform_intra_move_greedy(const IntraImproFunc& move_func) const {
+bool LeaderSingle::perform_intra_move_greedy(const IntraImproFunc& move_func) const {
     if (num_routes < 1) return false;
 
     bool is_successful = false;
@@ -818,7 +818,7 @@ bool LeaderLahc::perform_intra_move_greedy(const IntraImproFunc& move_func) cons
     return is_successful;
 }
 
-bool LeaderLahc::perform_inter_move_greedy(const InterImproFunc& move_func) {
+bool LeaderSingle::perform_inter_move_greedy(const InterImproFunc& move_func) {
     if (num_routes <= 1) return false;
 
     bool is_successful = false;
@@ -889,7 +889,7 @@ bool LeaderLahc::perform_inter_move_greedy(const InterImproFunc& move_func) {
     return is_successful;
 }
 
-bool LeaderLahc::move1_intra_impro(int* route, const int length, const AcceptanceFunc& accept_func, const double temperature) {
+bool LeaderSingle::move1_intra_impro(int* route, const int length, const AcceptanceFunc& accept_func, const double temperature) {
     if (length <= 4) return false;
 
     bool has_moved = false;
@@ -930,7 +930,7 @@ bool LeaderLahc::move1_intra_impro(int* route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move1_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2,
+bool LeaderSingle::move1_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2,
     const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 3 || length2 < 3) return false;
 
@@ -976,7 +976,7 @@ bool LeaderLahc::move1_inter_impro(int* route1, int* route2, int& length1, int& 
     return has_moved;
 }
 
-bool LeaderLahc::move2_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
+bool LeaderSingle::move2_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
     const double temperature) {
     if (length <= 4) return false;
 
@@ -1034,7 +1034,7 @@ bool LeaderLahc::move2_intra_impro(int *route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move2_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
+bool LeaderSingle::move2_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
     const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 4 || length2 < 3) return false;
 
@@ -1086,7 +1086,7 @@ bool LeaderLahc::move2_inter_impro(int *route1, int *route2, int &length1, int &
     return has_moved;
 }
 
-bool LeaderLahc::move3_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
+bool LeaderSingle::move3_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
     const double temperature) {
     if (length <= 4) return false;
 
@@ -1144,7 +1144,7 @@ bool LeaderLahc::move3_intra_impro(int *route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move3_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
+bool LeaderSingle::move3_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
     const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 4 || length2 < 3) return false;
 
@@ -1196,7 +1196,7 @@ bool LeaderLahc::move3_inter_impro(int *route1, int *route2, int &length1, int &
     return has_moved;
 }
 
-bool LeaderLahc::move4_intra_impro(int* route, const int length, const AcceptanceFunc& accept_func,
+bool LeaderSingle::move4_intra_impro(int* route, const int length, const AcceptanceFunc& accept_func,
     const double temperature) {
     if (length < 5) return false;
 
@@ -1236,7 +1236,7 @@ bool LeaderLahc::move4_intra_impro(int* route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move4_inter_impro(int *route1, int *route2, const int length1, const int length2, int &loading1,
+bool LeaderSingle::move4_inter_impro(int *route1, int *route2, const int length1, const int length2, int &loading1,
     int &loading2, const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 3 || length2 < 3) return false;
 
@@ -1271,7 +1271,7 @@ bool LeaderLahc::move4_inter_impro(int *route1, int *route2, const int length1, 
     return has_moved;
 }
 
-bool LeaderLahc::move5_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
+bool LeaderSingle::move5_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
     const double temperature) {
     if (length < 5) return false;
 
@@ -1326,7 +1326,7 @@ bool LeaderLahc::move5_intra_impro(int *route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move5_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
+bool LeaderSingle::move5_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
     const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 4 || length2 < 4) return false;
 
@@ -1383,7 +1383,7 @@ bool LeaderLahc::move5_inter_impro(int *route1, int *route2, int &length1, int &
     return has_moved;
 }
 
-bool LeaderLahc::move6_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
+bool LeaderSingle::move6_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
     const double temperature) {
     if (length < 6) return false;
 
@@ -1427,7 +1427,7 @@ bool LeaderLahc::move6_intra_impro(int *route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move6_inter_impro(int *route1, int *route2, const int length1, const int length2, int &loading1,
+bool LeaderSingle::move6_inter_impro(int *route1, int *route2, const int length1, const int length2, int &loading1,
     int &loading2, const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 4 || length2 < 4 || (length1 == 4 && length2 == 4)) return false;
 
@@ -1473,7 +1473,7 @@ bool LeaderLahc::move6_inter_impro(int *route1, int *route2, const int length1, 
     return has_moved;
 }
 
-bool LeaderLahc::move7_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
+bool LeaderSingle::move7_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
     const double temperature) {
     if (length < 5) return false;
 
@@ -1505,7 +1505,7 @@ bool LeaderLahc::move7_intra_impro(int *route, const int length, const Acceptanc
     return has_moved;
 }
 
-bool LeaderLahc::move8_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2,
+bool LeaderSingle::move8_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2,
     const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 3 || length2 < 3) return false;
 
@@ -1566,7 +1566,7 @@ bool LeaderLahc::move8_inter_impro(int* route1, int* route2, int& length1, int& 
     return has_moved;
 }
 
-bool LeaderLahc::move9_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
+bool LeaderSingle::move9_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
     const AcceptanceFunc& accept_func, const double temperature) {
     if (length1 < 3 || length2 < 3) return false;
 
@@ -1624,7 +1624,7 @@ bool LeaderLahc::move9_inter_impro(int *route1, int *route2, int &length1, int &
     return has_moved;
 }
 
-std::ostream& operator<<(std::ostream& os, const LeaderLahc& leader) {
+std::ostream& operator<<(std::ostream& os, const LeaderSingle& leader) {
     os << "Route Capacity: " << leader.route_cap << "\n";
     os << "Node Capacity: " << leader.node_cap << "\n";
     os << "Number of Routes: " << leader.num_routes << "\n";

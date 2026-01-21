@@ -44,6 +44,8 @@ set(DEPENDENCIES
         src/follower.cpp
         include/leader_single.hpp
         src/leader_single.cpp
+        include/leader_sequential.hpp
+        src/leader_sequential.cpp
 )
 
 # Main executable

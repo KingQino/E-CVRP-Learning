@@ -19,7 +19,7 @@
 using AcceptanceFunc = std::function<bool(const double& change, const double& temperature)>;
 
 
-class LeaderLahc {
+class LeaderSingle {
     [[nodiscard]] static bool greedy_accept(const double& change, const double& temperature);
 
     using IntraImproFunc = std::function<bool(int*, int, double)>;
@@ -51,8 +51,8 @@ public:
     double upper_cost;
     double history_cost;
 
-    LeaderLahc(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
-    ~LeaderLahc();
+    LeaderSingle(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
+    ~LeaderSingle();
 
     void clean();
     void load_individual(const Individual* ind);
@@ -112,7 +112,7 @@ public:
     bool move8_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
     bool move9_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
 
-    friend ostream& operator<<(ostream& os, const LeaderLahc& leader);
+    friend ostream& operator<<(ostream& os, const LeaderSingle& leader);
 };
 
 #endif //LEADER_LAHC_HPP
