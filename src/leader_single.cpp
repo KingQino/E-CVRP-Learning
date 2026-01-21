@@ -2,7 +2,7 @@
 // Created by Yinghao Qin on 09/06/2025.
 //
 
-#include "leader_lahc.hpp"
+#include "leader_single.hpp"
 #include <unordered_set>
 
 bool LeaderLahc::greedy_accept(const double &change, [[maybe_unused]] const double &temperature) {

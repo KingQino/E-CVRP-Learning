@@ -42,8 +42,8 @@ set(DEPENDENCIES
         src/lahc.cpp
         include/follower.hpp
         src/follower.cpp
-        include/leader_lahc.hpp
-        src/leader_lahc.cpp
+        include/leader_single.hpp
+        src/leader_single.cpp
 )
 
 # Main executable

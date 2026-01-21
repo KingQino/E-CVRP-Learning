@@ -1,6 +1,10 @@
 //
 // Created by Yinghao Qin on 09/06/2025.
 //
+// Make an official naming for the upper-level neighbourhood exploration,
+// i.e., "Single-Operator Neighbourhood Exploration",
+// which selects one operator at a time to the incumbent solution (maybe attempts up to multiple times).
+
 
 #ifndef LEADER_LAHC_HPP
 #define LEADER_LAHC_HPP
