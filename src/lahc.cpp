@@ -44,7 +44,7 @@ void Lahc::initialize_heuristic() {
     routes.clear();
     routes.shrink_to_fit();
 
-    leader->fully_greedy_local_optimum(current);
+    leader->greedy_descent(current);
     for (int i =0; i < history_length; i++) {
         history_list[i] = current->upper_cost * history_noise(random_engine);
     }
@@ -80,7 +80,7 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        const bool has_moved = leader->random_walk(history_cost);
+        const bool has_moved = leader->neighbourhood_explore(history_cost);
         if (has_moved) {
             leader->export_individual(current);
             num_successful_moves_per_history++;

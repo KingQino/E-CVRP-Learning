@@ -36,7 +36,7 @@ public:
     int restart_idx;                            // Restart count for the heuristic
 
     Initializer* initializer;
-    LeaderSingle* leader;
+    Leader* leader;
     Follower* follower;
 
     Lahc(int seed, Case *instance, Preprocessor* preprocessor);
