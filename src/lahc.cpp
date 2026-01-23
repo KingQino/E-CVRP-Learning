@@ -24,7 +24,8 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     restart_idx = 0;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    leader = new LeaderSingle(random_engine, instance, preprocessor);
+    // leader = new LeaderSingle(random_engine, instance, preprocessor);
+    leader = new LeaderSequential(random_engine, instance, preprocessor);
     follower = new Follower(instance, preprocessor);
 }
 

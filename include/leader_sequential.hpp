@@ -12,19 +12,47 @@
 
 #include "leader.hpp"
 
-class LeaderSequential {
+using Param = std::uniform_int_distribution<int>::param_type;
+
+class LeaderSequential final : public Leader {
 public:
     // A temporary solution used in the sequential solution chain, which will be updated at each move.
-    int** temp_routes;
-    int temp_num_routes;
-    int* temp_num_nodes_per_route;
-    int* temp_demand_sum_per_route;
-    double temp_upper_cost;
+    int** temp_routes = nullptr;
+    int temp_num_routes = 0;
+    int* temp_num_nodes_per_route = nullptr;
+    int* temp_demand_sum_per_route = nullptr;
+    double temp_upper_cost = 0.0;
 
-    LeaderSequential(Case* instance, Preprocessor* preprocessor);
-    ~LeaderSequential();
+    std::uniform_int_distribution<int> dist_move_selector;
+
+    std::uniform_int_distribution<int> dist_route;
+    std::uniform_int_distribution<int> dist_i;
+    std::uniform_int_distribution<int> dist_j;
+
+    // Luby sequence state
+    uint64_t luby_iter = 1;
+    int max_chain_len = 1024;
 
 
+    explicit LeaderSequential(std::mt19937& engine, Case *instance, Preprocessor *preprocessor);
+    void on_after_load(const Individual* ind) override;
+    bool neighbourhood_explore(Individual* ind, const double& history_val) override;
+
+    // Sequential Heuristic Chain Sampling (SHCS) operators
+    // For each operator(heuristic), we are doing:
+    //     select a single route/ route pairs randomly
+    //     select node i and j randomly
+    //     apply the move, update the temporary solution
+    //     judge whether to accept the move based on late acceptance criteria
+    bool two_opt_intra_sample();
+    bool two_opt_inter_sample_head_to_head(); // head-to-head 2-opt between two routes
+
+
+    void clean_empty_temp_routes(int r1, int r2); // clean possible empty routes after move
+
+    static int luby_value_u64(uint64_t i);
+    [[nodiscard]] int next_luby_length();
+    void reset_luby(); // TODO: Do we need to reset the luby sequence?
 };
 
 #endif //LEADER_SEQUENTIAL_HPP
