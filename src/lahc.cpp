@@ -66,7 +66,7 @@ void Lahc::run_heuristic() {
 
     do {
 
-        const double current_cost = leader->upper_cost;
+        const double current_cost = current->upper_cost;
 
         const auto v = iter % history_length;
         const double history_cost = history_list[v];
@@ -80,12 +80,9 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        const bool has_moved = leader->neighbourhood_explore(history_cost);
-        if (has_moved) {
-            leader->export_individual(current);
-            num_successful_moves_per_history++;
-        }
-        double candidate_cost = leader->upper_cost;
+        const bool has_moved = leader->neighbourhood_explore(current, history_cost);
+        if (has_moved) num_successful_moves_per_history++;
+        double candidate_cost = current->upper_cost;
         best_upper_cost = std::min(best_upper_cost, candidate_cost);
 
         // idle judgement and counting

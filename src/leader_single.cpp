@@ -12,8 +12,13 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
     this->max_attempts = preprocessor->params.max_attempts;
 }
 
-bool LeaderSingle::neighbourhood_explore(const double &history_val) {
-    // It is the random walk function
+void LeaderSingle::on_after_load(const Individual* ind) {
+
+}
+
+bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_val) {
+    load_individual(ind);
+
     history_cost = history_val;
 
     bool has_moved = false;
@@ -52,6 +57,7 @@ bool LeaderSingle::neighbourhood_explore(const double &history_val) {
             break;
     }
 
+    export_individual(ind);
     return has_moved;
 }
 
@@ -97,7 +103,9 @@ bool LeaderSingle::action_walk(const double &history_val, const int action) {
     return has_moved;
 }
 
-bool LeaderSingle::random_walk(const double& history_val) {
+bool LeaderSingle::random_walk(Individual* ind, const double& history_val) {
+    load_individual(ind);
+
     history_cost = history_val;
 
     bool has_moved = false;
@@ -136,6 +144,7 @@ bool LeaderSingle::random_walk(const double& history_val) {
             break;
     }
 
+    export_individual(ind);
     return has_moved;
 }
 

@@ -128,6 +128,8 @@ void Leader::load_individual(const Individual* ind) {
     for (int i = 0; i < ind->num_routes; ++i) {
         memcpy(this->routes[i], ind->routes[i], sizeof(int) * ind->node_cap);
     }
+
+    on_after_load(ind);   // hook
 }
 
 void Leader::export_individual(Individual* ind) const {

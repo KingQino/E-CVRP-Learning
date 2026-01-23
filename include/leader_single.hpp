@@ -17,11 +17,12 @@ public:
     int max_attempts;
 
     explicit LeaderSingle(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
-    bool neighbourhood_explore(const double& history_val) override;
+    bool neighbourhood_explore(Individual* ind, const double& history_val) override;
+    void on_after_load(const Individual* ind) override;
 
     /* =========================================================== */
     /* Random walk */
-    bool random_walk(const double& history_val);    // Random walk exploration with late acceptance criteria
+    bool random_walk(Individual* ind, const double& history_val);    // Random walk exploration with late acceptance criteria
     bool action_walk(const double& history_val, int action); // Action-based exploration with late acceptance criteria
 
     bool two_opt_for_single_route(int* route, int length);

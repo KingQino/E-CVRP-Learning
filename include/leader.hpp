@@ -53,8 +53,9 @@ public:
     virtual ~Leader() noexcept;
 
     void clean();
-    void load_individual(const Individual* ind);
+    virtual void load_individual(const Individual* ind);
     void export_individual(Individual* ind) const;
+    virtual void on_after_load(const Individual* /*ind*/) {}
 
     static void relocate_pos(int* route, int from, int to);
 
@@ -62,7 +63,7 @@ public:
     /* Neighbourhood exploration */
     // ---- The DIFFERENCE point: neighbourhood exploration ----
     // Implement different version of neighbourhood exploration strategies
-    virtual bool neighbourhood_explore(const double& history_val) = 0;
+    virtual bool neighbourhood_explore(Individual* ind, const double& history_val) = 0;
 
     /* =========================================================== */
     /* Greedy search until local optimum */
