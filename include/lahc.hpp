@@ -26,7 +26,6 @@ public:
     long history_length;                        // Parameter：LAHC history length Lh
     double num_successful_moves_per_history;    // the number of algorithm moves per history length iteration
     double ratio_successful_moves;              // the ratio of successful moves per history length iteration
-    double low_opt_trigger_threshold;           // Parameter：The threshold to trigger the lower-level optimisation，in [0.0, 1.0]
     double low_opt_trigger_margin;              // Parameter：The margin to trigger the lower-level optimisation, >= 1.0
     vector<double> history_list;                // Lahc history list L, it holds the objetive values
     Indicators history_list_metrics;            // The statistical info of the history list

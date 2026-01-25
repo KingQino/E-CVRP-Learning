@@ -14,7 +14,6 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     history_length = static_cast<long>(preprocessor->params.history_length);
     num_successful_moves_per_history = 0.;
     ratio_successful_moves = 1.0;
-    low_opt_trigger_threshold = preprocessor->params.low_opt_trigger_threshold;
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
     history_list = vector<double>(history_length);
     current = nullptr;

@@ -21,9 +21,9 @@ LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preproc
     this->temp_upper_cost = 0.0;
 
     this->luby_iter = 1;
-    this->max_chain_len = 1024; // Set maximum chain length, could be parameterised later
+    this->max_chain_len = preprocessor->params.max_chain_length;
 
-    dist_move_selector = std::uniform_int_distribution<int>(0, 7); // Placeholder, can be expanded for more operators
+    dist_move_selector = std::uniform_int_distribution<int>(0, 7); // Placeholder can be expanded for more operators
 }
 
 void LeaderSequential::on_after_load(const Individual *ind) {
