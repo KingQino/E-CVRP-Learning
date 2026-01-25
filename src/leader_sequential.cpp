@@ -23,7 +23,7 @@ LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preproc
     this->luby_iter = 1;
     this->max_chain_len = 1024; // Set maximum chain length, could be parameterised later
 
-    dist_move_selector = std::uniform_int_distribution<int>(0, 1); // Placeholder, can be expanded for more operators
+    dist_move_selector = std::uniform_int_distribution<int>(0, 2); // Placeholder, can be expanded for more operators
 }
 
 void LeaderSequential::on_after_load(const Individual *ind) {
@@ -73,6 +73,9 @@ bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &hist
                 break;
             case 1:
                 has_moved = two_opt_inter_sample_head_to_head();
+                break;
+            case 2:
+                has_moved = two_opt_inter_sample_head_to_tail();
                 break;
             default:
                 break;
@@ -223,6 +226,81 @@ bool LeaderSequential::two_opt_inter_sample_head_to_head() {
         break;
     }
 
+
+    if (has_moved) {
+        clean_empty_temp_routes(r1, r2);
+    }
+
+    return has_moved;
+}
+
+bool LeaderSequential::two_opt_inter_sample_head_to_tail() {
+    if (temp_num_routes <= 1) return false;
+
+    dist_route.param(Param(0, temp_num_routes - 1));
+
+    // randomly select two different routes
+    const int r1 = dist_route(random_engine);
+    int r2;
+    do {
+        r2 = dist_route(random_engine);
+    } while (r1 == r2);
+
+    int* route1 = temp_routes[r1];
+    int* route2 = temp_routes[r2];
+    int& length1 = temp_num_nodes_per_route[r1];
+    int& length2 = temp_num_nodes_per_route[r2];
+    int& loading1 = temp_demand_sum_per_route[r1];
+    int& loading2 = temp_demand_sum_per_route[r2];
+
+    if (length1 < 3 || length2 < 3) return false;
+
+    memset(temp_r1, 0, sizeof(int) * node_cap);
+
+    bool has_moved = false;
+
+    // randomly select n1
+    dist_i.param(Param(0, length1 - 2));
+    const int n1 = dist_i(random_engine);
+    int partial_dem_r1 = 0; // the partial demand of route r1, i.e. the head partial route
+    for (int i = 0; i <= n1; i++) {
+        partial_dem_r1 += instance->get_customer_demand_(route1[i]);
+    }
+
+    int partial_dem_r2 = 0;
+    for (int n2 = 0; n2 < length2 - 1; ++n2) {
+        if ((n1 == 0 && n2 == 0) || (n1 == length1 - 2 && n2 == length2 - 2)) continue;
+        partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
+
+        if (partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_ ||
+            partial_dem_r2 + loading1 - partial_dem_r1 > instance->max_vehicle_capa_) continue;
+
+        const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
+                                     instance->get_distance(route2[n2], route2[n2 + 1]);
+        const double modified_cost = instance->get_distance(route1[n1], route2[n2 + 1]) +
+                                     instance->get_distance(route2[n2], route1[n1 + 1]);
+
+        memcpy(temp_r1, route1, sizeof(int) * node_cap);
+        int counter1 = n1 + 1;
+        for (int i = n2 + 1; i < length2; i++) {
+            route1[counter1++] = route2[i];
+        }
+        int counter2 = n2 + 1;
+        for (int i = n1 + 1; i < length1; i++) {
+            route2[counter2++] = temp_r1[i];
+        }
+        length1 = counter1;
+        length2 = counter2;
+        const int new_dem_sum_1 = partial_dem_r1 + loading2 - partial_dem_r2;
+        const int new_dem_sum_2 = partial_dem_r2 + loading1 - partial_dem_r1;
+        loading1 = new_dem_sum_1;
+        loading2 = new_dem_sum_2;
+
+        temp_upper_cost += modified_cost - original_cost;
+
+        has_moved = true;
+        break;
+    }
 
     if (has_moved) {
         clean_empty_temp_routes(r1, r2);

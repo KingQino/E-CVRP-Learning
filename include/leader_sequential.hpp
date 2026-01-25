@@ -46,6 +46,8 @@ public:
     //     judge whether to accept the move based on late acceptance criteria
     bool two_opt_intra_sample();
     bool two_opt_inter_sample_head_to_head(); // head-to-head 2-opt between two routes
+    bool two_opt_inter_sample_head_to_tail(); // head-to-tail 2-opt between two routes
+
 
 
     void clean_empty_temp_routes(int r1, int r2); // clean possible empty routes after move
