@@ -23,8 +23,13 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     restart_idx = 0;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    // leader = new LeaderSingle(random_engine, instance, preprocessor);
-    leader = new LeaderSequential(random_engine, instance, preprocessor);
+    if (preprocessor->params.neigh_explore_type == 0) {
+        // Single operator neighbourhood exploration
+        leader = new LeaderSingle(random_engine, instance, preprocessor);
+    } else {
+        // Sequential Heuristic Chain Sampling (SHCS) neighbourhood exploration
+        leader = new LeaderSequential(random_engine, instance, preprocessor);
+    }
     follower = new Follower(instance, preprocessor);
 }
 

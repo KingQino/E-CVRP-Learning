@@ -55,6 +55,7 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.enable_multithreading = get_bool("mth", params.enable_multithreading);
         params.activate_exp_mode = get_bool("exp", params.activate_exp_mode);
         params.seed = get_int("seed", params.seed);
+        params.neigh_explore_type = get_int("neigh", params.neigh_explore_type);
         params.history_length = get_int("his_len", params.history_length);
         params.max_attempts = get_int("max_attempts", params.max_attempts);
         params.low_opt_trigger_margin = get_double("low_margin", params.low_opt_trigger_margin);
@@ -83,6 +84,7 @@ void CommandLine::display_help() {
               << "  -mth [0|1]                   : Enable multi-threading (default: 1)\n"
               << "  -exp [0|1]                   : Activate experimental mode (default: 0)\n"
               << "  -seed [int]                  : Random seed (default: 0)\n"
+              << "  -neigh [0|1]                 : Neighbourhood exploration type: 0-Single, 1-Sequential (default: 0)\n"
               << "  -his_len [int]               : LAHC history length (default: 5723)\n"
               << "  -max_attempts [int]          : LAHC max attempts (default: 60)\n"
               << "  -low_margin [double]         : LAHC margin related to the best upper cost for lower optimisation, >= 1.0 (default: 1.05)\n"
