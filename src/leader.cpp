@@ -142,7 +142,7 @@ void Leader::export_individual(Individual* ind) const {
     }
 }
 
-inline void Leader::relocate_pos(int* route, const int from, const int to) {
+void Leader::relocate_pos(int* route, const int from, const int to) {
     if (from == to) return;
 
     const int x = route[from];
