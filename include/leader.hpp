@@ -68,7 +68,7 @@ public:
     virtual ~Leader() noexcept;
 
     virtual void load_individual(const Individual* ind);
-    void export_individual(Individual* ind) const;
+    virtual void export_individual(Individual* ind) const;
     virtual void on_after_load(const Individual* /*ind*/) {}
 
     static void relocate_pos(int* route, int from, int to);

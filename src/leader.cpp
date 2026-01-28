@@ -16,6 +16,16 @@ Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
 
     prepare_greedy_moves();
     std::iota(greedy_move_indices.begin(), greedy_move_indices.end(), 0);
+
+    // ---- reserve for route_pairs (do once) ----
+    route_pairs.max_load_factor(0.7f);
+
+    // upper bound pairs ~ num_routes*(num_routes-1)/2
+    // use route_cap as conservative bound, but cap it to avoid huge memory
+    const size_t cap_routes = static_cast<size_t>(std::min(route_cap, 512)); // 512 or 1024 as a safe cap
+    const size_t expected_pairs = cap_routes * (cap_routes - 1) / 2;
+
+    route_pairs.reserve(expected_pairs);
 }
 
 Leader::~Leader() noexcept {
@@ -143,7 +153,7 @@ bool Leader::perform_intra_move_greedy(const IntraGreedyMemFn fn) {
 }
 
 bool Leader::perform_inter_move_greedy(const InterGreedyMemFn fn) {
-       if (num_routes <= 1) return false;
+    if (num_routes <= 1) return false;
 
     bool is_successful = false;
 
