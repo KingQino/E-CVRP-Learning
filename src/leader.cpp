@@ -18,18 +18,6 @@ Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
       random_engine(engine) {
     this->route_cap = preprocessor->route_cap_;
     this->node_cap  = preprocessor->node_cap_;
-    this->num_routes = 0;
-    this->upper_cost = 0.;
-    this->history_cost = 0.;
-    this->routes = new int *[route_cap];
-    for (int i = 0; i < route_cap; ++i) {
-        this->routes[i] = new int[node_cap];
-        memset(this->routes[i], 0, sizeof(int) * node_cap);
-    }
-    this->num_nodes_per_route = new int[route_cap];
-    memset(this->num_nodes_per_route, 0, sizeof(int) * route_cap);
-    this->demand_sum_per_route = new int [route_cap];
-    memset(this->demand_sum_per_route, 0, sizeof(int) * route_cap);
 
     prepare_temp_buffers(node_cap);
 
@@ -40,18 +28,6 @@ Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
 }
 
 Leader::~Leader() noexcept {
-    if (routes) {
-        for (int i = 0; i < route_cap; ++i) {
-            delete[] routes[i];
-            routes[i] = nullptr;
-        }
-        delete[] routes;
-        routes = nullptr;
-    }
-
-    delete[] num_nodes_per_route;  num_nodes_per_route = nullptr;
-    delete[] demand_sum_per_route; demand_sum_per_route = nullptr;
-
     delete[] temp_r1; temp_r1 = nullptr;
     delete[] temp_r2; temp_r2 = nullptr;
 }
@@ -106,28 +82,13 @@ void Leader::prepare_greedy_moves() {
     };
 }
 
-void Leader::clean() {
-    this->num_routes = 0;
-    this->upper_cost = 0.;
-    this->history_cost = 0.;
-
-    memset(this->num_nodes_per_route, 0, sizeof(int) * this->route_cap);
-    memset(this->demand_sum_per_route, 0, sizeof(int) * this->route_cap);
-    for (int i = 0; i < this->route_cap; ++i) {
-        memset(this->routes[i], 0, sizeof(int) * this->node_cap);
-    }
-}
-
 void Leader::load_individual(const Individual* ind) {
-    clean();
-
-    this->upper_cost = ind->upper_cost;;
+    this->upper_cost = ind->upper_cost;
     this->num_routes = ind->num_routes;
-    memcpy(this->num_nodes_per_route, ind->num_nodes_per_route, sizeof(int) * ind->route_cap);
-    memcpy(this->demand_sum_per_route, ind->demand_sum_per_route, sizeof(int) * ind->route_cap);
-    for (int i = 0; i < ind->num_routes; ++i) {
-        memcpy(this->routes[i], ind->routes[i], sizeof(int) * ind->node_cap);
-    }
+
+    this->routes = ind->routes;
+    this->num_nodes_per_route = ind->num_nodes_per_route;
+    this->demand_sum_per_route = ind->demand_sum_per_route;
 
     on_after_load(ind);   // hook
 }
@@ -135,11 +96,6 @@ void Leader::load_individual(const Individual* ind) {
 void Leader::export_individual(Individual* ind) const {
     ind->upper_cost = this->upper_cost;
     ind->num_routes = this->num_routes;
-    memcpy(ind->num_nodes_per_route, this->num_nodes_per_route, sizeof(int) * this->route_cap);
-    memcpy(ind->demand_sum_per_route, this->demand_sum_per_route, sizeof(int) * this->route_cap);
-    for (int i = 0; i < this->num_routes; ++i) {
-        memcpy(ind->routes[i], this->routes[i], sizeof(int) * this->node_cap);
-    }
 }
 
 void Leader::relocate_pos(int* route, const int from, const int to) {

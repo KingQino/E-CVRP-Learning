@@ -54,7 +54,6 @@ public:
     Follower(Case* instance, Preprocessor* preprocessor);
     ~Follower();
 
-    void clean();                                    // clean the follower data structures
     void run_for_single_route(int route_idx) const;  // run the follower decision for the given single route
     void load_individual(const Individual* ind);     // load the individual to the follower
     void export_individual(Individual* ind) const;   // export the individual from the follower, i.e., update lower_cost

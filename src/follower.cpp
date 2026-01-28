@@ -66,16 +66,6 @@ void Follower::release_temp_buffers() const {
     delete[] temp_accumulated_distance;
 }
 
-void Follower::clean() {
-    this->num_routes = 0;
-    this->lower_cost = 0.;
-    for (int i = 0; i < route_cap; ++i) {
-        memset(this->lower_routes[i], 0, sizeof(int) * node_cap);
-    }
-    memset(this->lower_num_nodes_per_route, 0, sizeof(int) * route_cap);
-    memset(this->lower_cost_per_route, 0.0, sizeof(double) * route_cap);
-}
-
 void Follower::run_for_single_route(const int route_idx) const {
     if (lower_num_nodes_per_route[route_idx] <= 2) {
         return;
@@ -192,8 +182,6 @@ void Follower::run(Individual *ind) {
 }
 
 void Follower::load_individual(const Individual* ind) {
-    clean();
-
     this->num_routes = ind->num_routes;
     for (int i = 0; i < num_routes; ++i) {
         this->lower_num_nodes_per_route[i] = ind->num_nodes_per_route[i];

@@ -18,7 +18,6 @@ public:
 
     explicit LeaderSingle(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
     bool neighbourhood_explore(Individual* ind, const double& history_val) override;
-    void on_after_load(const Individual* ind) override;
 
     /* =========================================================== */
     /* Random walk */

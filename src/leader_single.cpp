@@ -3,17 +3,12 @@
 //
 
 #include "leader_single.hpp"
-// #include <unordered_set>
 
 LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor) {
 
     this->move_type_selector = uniform_int_distribution<int>(0, 7);
     this->max_attempts = preprocessor->params.max_attempts;
-}
-
-void LeaderSingle::on_after_load(const Individual* ind) {
-
 }
 
 bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_val) {
@@ -57,7 +52,7 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
             break;
     }
 
-    export_individual(ind);
+    export_individual(ind); // ✅ only if moved
     return has_moved;
 }
 

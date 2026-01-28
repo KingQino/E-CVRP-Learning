@@ -52,7 +52,6 @@ public:
     Leader(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
     virtual ~Leader() noexcept;
 
-    void clean();
     virtual void load_individual(const Individual* ind);
     void export_individual(Individual* ind) const;
     virtual void on_after_load(const Individual* /*ind*/) {}
