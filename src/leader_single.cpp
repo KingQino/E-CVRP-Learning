@@ -52,7 +52,7 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
             break;
     }
 
-    export_individual(ind); // ✅ only if moved
+    if (has_moved) export_individual(ind);
     return has_moved;
 }
 
