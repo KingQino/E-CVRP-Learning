@@ -17,6 +17,13 @@ struct PairHash {
     size_t operator() (pair<int, int> const & a_pair) const {
         return a_pair.first * 512 + a_pair.second;
     }
+
+    // TODO:Should we use this version instead?
+    // size_t operator()(const std::pair<int,int>& p) const noexcept {
+    //     uint64_t a = static_cast<uint32_t>(p.first);
+    //     uint64_t b = static_cast<uint32_t>(p.second);
+    //     return static_cast<size_t>((a << 32) | b);
+    // }
 };
 
 class Preprocessor {

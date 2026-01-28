@@ -8,24 +8,39 @@
 #include "case.hpp"
 #include "preprocessor.hpp"
 #include "individual.hpp"
-#include <functional>  // For std::function
 #include <unordered_set>
 #include <vector>
 #include <random>
 #include <utility>
-#include <ostream>
-
-using AcceptanceFunc = std::function<bool(const double& change, const double& temperature)>;
+#include <array>
+#include <cstdint>
 
 class Leader {
 protected:
-    [[nodiscard]] static bool greedy_accept(const double& change, const double& temperature);
-    [[nodiscard]] bool late_accept(const double& change) const;
+    enum class AcceptRule : uint8_t { Greedy, Late};
 
-    using IntraGreedyFunc = std::function<bool(int*, int, double)>;
-    using InterGreedyFunc = std::function<bool(int*, int*, int&, int&, int&, int&, double)>;
-    std::vector<IntraGreedyFunc> intra_greedy_moves;
-    std::vector<InterGreedyFunc> inter_greedy_moves;
+    [[nodiscard]] inline bool accept(const AcceptRule rule, const double change) const noexcept {
+        return rule == AcceptRule::Greedy ? greedy_accept(change) : late_accept(change);
+    }
+
+    [[nodiscard]] static inline bool greedy_accept(const double change) noexcept {
+        return change < -EPSILON;
+    }
+
+    [[nodiscard]] inline bool late_accept(const double change) const noexcept {
+        return upper_cost + change < history_cost || change < -EPSILON;
+    }
+
+    using IntraGreedyMemFn = bool (Leader::*)(int*, int, AcceptRule);
+    using InterGreedyMemFn = bool (Leader::*)(int*, int*, int&, int&, int&, int&, AcceptRule);
+
+    static constexpr int kNumIntraGreedy = 7;
+    static constexpr int kNumInterGreedy = 8;
+    std::array<IntraGreedyMemFn, kNumIntraGreedy> intra_greedy_moves{};
+    std::array<InterGreedyMemFn, kNumInterGreedy> inter_greedy_moves{};
+
+    static constexpr int kGreedyChoices = kNumIntraGreedy + kNumInterGreedy;
+    std::array<int, kGreedyChoices> greedy_move_indices{};
 
     std::unordered_set<std::pair<int, int>, PairHash> route_pairs;
 
@@ -66,28 +81,26 @@ public:
 
     /* =========================================================== */
     /* Greedy search until local optimum */
-    int greedy_moves_count = 0;
-    std::vector<int> greedy_move_indices;
     void greedy_descent(Individual* ind);
 
-    [[nodiscard]] bool perform_intra_move_greedy(const IntraGreedyFunc& move_func) const;
-    [[nodiscard]] bool perform_inter_move_greedy(const InterGreedyFunc& move_func);
+    bool perform_intra_move_greedy(IntraGreedyMemFn fn);
+    bool perform_inter_move_greedy(InterGreedyMemFn fn);
     // basic operators - neighbourhood size O(n^2)
-    bool move1_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature); // if U is ahead of V, then move U to the behind of V; otherwise, move U to the ahead of V
-    bool move1_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move2_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature);
-    bool move2_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move3_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature);
-    bool move3_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move4_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature);
-    bool move4_inter_impro(int* route1, int* route2, int length1, int length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move5_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature);
-    bool move5_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move6_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature);
-    bool move6_inter_impro(int* route1, int* route2, int length1, int length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move7_intra_impro(int* route, int length, const AcceptanceFunc& accept_func, double temperature);
-    bool move8_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
-    bool move9_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, const AcceptanceFunc& accept_func, double temperature);
+    bool move1_intra_impro(int* route, int length, AcceptRule rule); // if U is ahead of V, then move U to the behind of V; otherwise, move U to the ahead of V
+    bool move1_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move2_intra_impro(int* route, int length, AcceptRule rule);
+    bool move2_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move3_intra_impro(int* route, int length, AcceptRule rule);
+    bool move3_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move4_intra_impro(int* route, int length, AcceptRule rule);
+    bool move4_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move5_intra_impro(int* route, int length, AcceptRule rule);
+    bool move5_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move6_intra_impro(int* route, int length, AcceptRule rule);
+    bool move6_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move7_intra_impro(int* route, int length, AcceptRule rule);
+    bool move8_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool move9_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
 
     friend std::ostream& operator<<(std::ostream& os, const Leader& leader);
 };

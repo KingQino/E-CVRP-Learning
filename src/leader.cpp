@@ -4,13 +4,6 @@
 
 #include "leader.hpp"
 
-bool Leader::greedy_accept(const double &change, [[maybe_unused]] const double &temperature) {
-    return change < -EPSILON;
-}
-
-bool Leader::late_accept(const double &change) const {
-    return upper_cost + change < history_cost || change <= -EPSILON;
-}
 
 Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : instance(instance),
@@ -22,8 +15,6 @@ Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     prepare_temp_buffers(node_cap);
 
     prepare_greedy_moves();
-    this->greedy_moves_count = 15;
-    this->greedy_move_indices.resize(greedy_moves_count);
     std::iota(greedy_move_indices.begin(), greedy_move_indices.end(), 0);
 }
 
@@ -45,40 +36,24 @@ void Leader::prepare_temp_buffers(const int required_size) {
 
 void Leader::prepare_greedy_moves() {
     intra_greedy_moves = {
-        [this](int* r, const int l, const double t){ return move1_intra_impro(r, l, greedy_accept, t); },
-        [this](int* r, const int l, const double t){ return move2_intra_impro(r, l, greedy_accept, t); },
-        [this](int* r, const int l, const double t){ return move3_intra_impro(r, l, greedy_accept, t); },
-        [this](int* r, const int l, const double t){ return move4_intra_impro(r, l, greedy_accept, t); },
-        [this](int* r, const int l, const double t){ return move5_intra_impro(r, l, greedy_accept, t); },
-        [this](int* r, const int l, const double t){ return move6_intra_impro(r, l, greedy_accept, t); },
-        [this](int* r, const int l, const double t){ return move7_intra_impro(r, l, greedy_accept, t); }
+        &Leader::move1_intra_impro,
+        &Leader::move2_intra_impro,
+        &Leader::move3_intra_impro,
+        &Leader::move4_intra_impro,
+        &Leader::move5_intra_impro,
+        &Leader::move6_intra_impro,
+        &Leader::move7_intra_impro
     };
 
     inter_greedy_moves = {
-        [this](int* r1, int* r2, int& l1, int& l2, int& ld1, int& ld2, const double t) {
-            return move1_inter_impro(r1, r2, l1, l2, ld1, ld2, greedy_accept, t);
-        },
-        [this](int* r1, int* r2, int& l1, int& l2, int& ld1, int& ld2, const double t) {
-            return move2_inter_impro(r1, r2, l1, l2, ld1, ld2, greedy_accept, t);
-        },
-        [this](int* r1, int* r2, int& l1, int& l2, int& ld1, int& ld2, const double t) {
-            return move3_inter_impro(r1, r2, l1, l2, ld1, ld2, greedy_accept, t);
-        },
-        [this](int* r1, int* r2, const int& l1, const int& l2, int& ld1, int& ld2, const double t) {
-            return move4_inter_impro(r1, r2, l1, l2, ld1, ld2,greedy_accept, t);
-        },
-        [this](int* r1,int *r2,int &l1,int &l2,int &ld1,int &ld2, const double t){
-            return move5_inter_impro(r1,r2,l1,l2 ,ld1 ,ld2 ,greedy_accept, t);
-        },
-        [this](int* r1,int *r2, const int &l1, const int &l2,int &ld1,int &ld2, const double t){
-            return move6_inter_impro(r1,r2,l1,l2 ,ld1 ,ld2 ,greedy_accept, t);
-        },
-        [this](int* r1,int *r2,int &l1,int &l2,int &ld1,int &ld2, const double t){
-            return move8_inter_impro(r1,r2,l1,l2 ,ld1 ,ld2 ,greedy_accept, t);
-        },
-        [this](int* r1,int *r2,int &l1,int &l2,int &ld1,int &ld2, const double t){
-            return move9_inter_impro(r1,r2,l1,l2 ,ld1 ,ld2 ,greedy_accept, t);
-        }
+        &Leader::move1_inter_impro,
+        &Leader::move2_inter_impro,
+        &Leader::move3_inter_impro,
+        &Leader::move4_inter_impro,
+        &Leader::move5_inter_impro,
+        &Leader::move6_inter_impro,
+        &Leader::move8_inter_impro,
+        &Leader::move9_inter_impro
     };
 }
 
@@ -128,11 +103,11 @@ void Leader::greedy_descent(Individual *ind) {
         for (const int choice : greedy_move_indices) {
             bool move_succeeded = false;
 
-            if (choice < 7) {
+            if (choice < kNumIntraGreedy) {
                 move_succeeded = perform_intra_move_greedy(intra_greedy_moves[choice]);
             } else {
-                const int inter_idx = choice - 7;
-                if (inter_idx < 8) {
+                const int inter_idx = choice - kNumIntraGreedy;
+                if (inter_idx < kNumInterGreedy) {
                     move_succeeded = perform_inter_move_greedy(inter_greedy_moves[inter_idx]);
                 } else {
                     std::cerr << "Invalid greedy move index: " << inter_idx << '\n';
@@ -151,7 +126,7 @@ void Leader::greedy_descent(Individual *ind) {
     export_individual(ind);
 }
 
-bool Leader::perform_intra_move_greedy(const IntraGreedyFunc& move_func) const {
+bool Leader::perform_intra_move_greedy(const IntraGreedyMemFn fn) {
     if (num_routes < 1) return false;
 
     bool is_successful = false;
@@ -159,7 +134,7 @@ bool Leader::perform_intra_move_greedy(const IntraGreedyFunc& move_func) const {
     for (int i = 0; i < num_routes; ++i) {
         bool is_improved;
         do {
-            is_improved = move_func(routes[i], num_nodes_per_route[i], 0.0);
+            is_improved = (this->*fn)(routes[i], num_nodes_per_route[i], AcceptRule::Greedy);
             is_successful = is_improved || is_successful;
         } while (is_improved);
     }
@@ -167,8 +142,8 @@ bool Leader::perform_intra_move_greedy(const IntraGreedyFunc& move_func) const {
     return is_successful;
 }
 
-bool Leader::perform_inter_move_greedy(const InterGreedyFunc& move_func) {
-    if (num_routes <= 1) return false;
+bool Leader::perform_inter_move_greedy(const InterGreedyMemFn fn) {
+       if (num_routes <= 1) return false;
 
     bool is_successful = false;
 
@@ -197,8 +172,8 @@ bool Leader::perform_inter_move_greedy(const InterGreedyFunc& move_func) {
 
         bool is_improved;
         do {
-            is_improved = move_func(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
-                                    demand_sum_per_route[r1], demand_sum_per_route[r2], 0.0);
+            is_improved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
+                                    demand_sum_per_route[r1], demand_sum_per_route[r2],  AcceptRule::Greedy);
             is_successful = is_improved || is_successful;
 
             if (is_improved) {
@@ -238,7 +213,7 @@ bool Leader::perform_inter_move_greedy(const InterGreedyFunc& move_func) {
     return is_successful;
 }
 
-bool Leader::move1_intra_impro(int* route, const int length, const AcceptanceFunc& accept_func, const double temperature) {
+bool Leader::move1_intra_impro(int* route, const int length, AcceptRule rule) {
     if (length <= 4) return false;
 
     bool has_moved = false;
@@ -265,7 +240,7 @@ bool Leader::move1_intra_impro(int* route, const int length, const AcceptanceFun
             }
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 relocate_pos(route, i, j);
                 upper_cost += change;
 
@@ -280,7 +255,7 @@ bool Leader::move1_intra_impro(int* route, const int length, const AcceptanceFun
 }
 
 bool Leader::move1_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2,
-    const AcceptanceFunc& accept_func, const double temperature) {
+    AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
 
     bool has_moved = false;
@@ -299,7 +274,7 @@ bool Leader::move1_inter_impro(int* route1, int* route2, int& length1, int& leng
                             instance->get_distance(route1[i], route2[j + 1]);
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 const int x = route1[i];
                 for (int p = i; p < length1 - 1; p++) {
                     route1[p] = route1[p + 1];
@@ -325,8 +300,7 @@ bool Leader::move1_inter_impro(int* route1, int* route2, int& length1, int& leng
     return has_moved;
 }
 
-bool Leader::move2_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
-    const double temperature) {
+bool Leader::move2_intra_impro(int *route, const int length, AcceptRule rule) {
     if (length <= 4) return false;
 
     bool has_moved = false;
@@ -353,7 +327,7 @@ bool Leader::move2_intra_impro(int *route, const int length, const AcceptanceFun
             }
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 const int u = route[i];
                 const int x = route[i + 1];
                 if (i < j) {
@@ -384,7 +358,7 @@ bool Leader::move2_intra_impro(int *route, const int length, const AcceptanceFun
 }
 
 bool Leader::move2_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
-    const AcceptanceFunc& accept_func, const double temperature) {
+    AcceptRule rule) {
     if (length1 < 4 || length2 < 3) return false;
 
     bool has_moved = false;
@@ -405,7 +379,7 @@ bool Leader::move2_inter_impro(int *route1, int *route2, int &length1, int &leng
                             instance->get_distance(route1[i + 1], route2[j + 1]);
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 const int u = route1[i];
                 const int x = route1[i + 1];
                 for (int p = i; p < length1 - 2; ++p) {
@@ -435,8 +409,7 @@ bool Leader::move2_inter_impro(int *route1, int *route2, int &length1, int &leng
     return has_moved;
 }
 
-bool Leader::move3_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
-    const double temperature) {
+bool Leader::move3_intra_impro(int *route, const int length, AcceptRule rule) {
     if (length <= 4) return false;
 
     bool has_moved = false;
@@ -463,7 +436,7 @@ bool Leader::move3_intra_impro(int *route, const int length, const AcceptanceFun
             }
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 const int u = route[i];
                 const int x = route[i + 1];
                 if (i < j) {
@@ -494,7 +467,7 @@ bool Leader::move3_intra_impro(int *route, const int length, const AcceptanceFun
 }
 
 bool Leader::move3_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
-    const AcceptanceFunc& accept_func, const double temperature) {
+    AcceptRule rule) {
     if (length1 < 4 || length2 < 3) return false;
 
     bool has_moved = false;
@@ -514,7 +487,7 @@ bool Leader::move3_inter_impro(int *route1, int *route2, int &length1, int &leng
                             instance->get_distance(route1[i], route2[j + 1]);
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 const int u = route1[i];
                 const int x = route1[i + 1];
                 for (int p = i; p < length1 - 2; ++p) {
@@ -545,8 +518,7 @@ bool Leader::move3_inter_impro(int *route1, int *route2, int &length1, int &leng
     return has_moved;
 }
 
-bool Leader::move4_intra_impro(int* route, const int length, const AcceptanceFunc& accept_func,
-    const double temperature) {
+bool Leader::move4_intra_impro(int* route, const int length, AcceptRule rule) {
     if (length < 5) return false;
 
     bool has_moved = false;
@@ -571,7 +543,7 @@ bool Leader::move4_intra_impro(int* route, const int length, const AcceptanceFun
             }
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 swap(route[i], route[j]);
                 upper_cost += change;
 
@@ -585,8 +557,8 @@ bool Leader::move4_intra_impro(int* route, const int length, const AcceptanceFun
     return has_moved;
 }
 
-bool Leader::move4_inter_impro(int *route1, int *route2, const int length1, const int length2, int &loading1,
-    int &loading2, const AcceptanceFunc& accept_func, const double temperature) {
+bool Leader::move4_inter_impro(int *route1, int *route2, int& length1, int& length2, int &loading1,
+    int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
 
     bool has_moved = false;
@@ -603,7 +575,7 @@ bool Leader::move4_inter_impro(int *route1, int *route2, const int length1, cons
                                 instance->get_distance(route2[j - 1], route1[i]) + instance->get_distance(route1[i], route2[j + 1]);
 
                 change = modified_cost - original_cost;
-                if (accept_func(change, temperature)) {
+                if (accept(rule, change)) {
                     swap(route1[i], route2[j]);
                     loading1 = loading1 - demand_I + demand_J;
                     loading2 = loading2 - demand_J + demand_I;
@@ -620,8 +592,7 @@ bool Leader::move4_inter_impro(int *route1, int *route2, const int length1, cons
     return has_moved;
 }
 
-bool Leader::move5_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
-    const double temperature) {
+bool Leader::move5_intra_impro(int *route, const int length, AcceptRule rule) {
     if (length < 5) return false;
 
     bool has_moved = false;
@@ -648,7 +619,7 @@ bool Leader::move5_intra_impro(int *route, const int length, const AcceptanceFun
             }
             change = modified_cost - original_cost;
 
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 // node pair (route[i], route[i + 1]) will be changed with node route[j]
                 if (j == i + 2) {
                     std::swap(route[i], route[j]);
@@ -676,7 +647,7 @@ bool Leader::move5_intra_impro(int *route, const int length, const AcceptanceFun
 }
 
 bool Leader::move5_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
-    const AcceptanceFunc& accept_func, const double temperature) {
+    AcceptRule rule) {
     if (length1 < 4 || length2 < 4) return false;
 
     bool has_moved = false;
@@ -701,7 +672,7 @@ bool Leader::move5_inter_impro(int *route1, int *route2, int &length1, int &leng
                             instance->get_distance(route1[i + 1], route2[j + 1]);
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 // node pair (route1[i], route1[i + 1]) will be changed with node route2[j]
                 const int u = route1[i];
                 const int x = route1[i + 1];
@@ -732,8 +703,7 @@ bool Leader::move5_inter_impro(int *route1, int *route2, int &length1, int &leng
     return has_moved;
 }
 
-bool Leader::move6_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
-    const double temperature) {
+bool Leader::move6_intra_impro(int *route, const int length, AcceptRule rule) {
     if (length < 6) return false;
 
     bool has_moved = false;
@@ -760,7 +730,7 @@ bool Leader::move6_intra_impro(int *route, const int length, const AcceptanceFun
             }
             change = modified_cost - original_cost;
 
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 swap(route[i], route[j]);
                 swap(route[i + 1], route[j + 1]);
                 upper_cost += change;
@@ -776,8 +746,8 @@ bool Leader::move6_intra_impro(int *route, const int length, const AcceptanceFun
     return has_moved;
 }
 
-bool Leader::move6_inter_impro(int *route1, int *route2, const int length1, const int length2, int &loading1,
-    int &loading2, const AcceptanceFunc& accept_func, const double temperature) {
+bool Leader::move6_inter_impro(int *route1, int *route2, int& length1, int& length2, int &loading1,
+    int &loading2, AcceptRule rule) {
     if (length1 < 4 || length2 < 4 || (length1 == 4 && length2 == 4)) return false;
 
     bool has_moved = false;
@@ -804,7 +774,7 @@ bool Leader::move6_inter_impro(int *route1, int *route2, const int length1, cons
                             instance->get_distance(route1[i + 1], route2[j + 2]);
             change = modified_cost - original_cost;
 
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 swap(route1[i], route2[j]);
                 swap(route1[i + 1], route2[j + 1]);
                 loading1 = loading1 - demand_I_pair + demand_J_pair;
@@ -822,8 +792,7 @@ bool Leader::move6_inter_impro(int *route1, int *route2, const int length1, cons
     return has_moved;
 }
 
-bool Leader::move7_intra_impro(int *route, const int length, const AcceptanceFunc& accept_func,
-    const double temperature) {
+bool Leader::move7_intra_impro(int *route, const int length, AcceptRule rule) {
     if (length < 5) return false;
 
     bool has_moved = false;
@@ -838,7 +807,7 @@ bool Leader::move7_intra_impro(int *route, const int length, const AcceptanceFun
                             instance->get_distance(route[i], route[j + 1]);
 
             change = modified_cost - original_cost; // negative represents the cost reduction
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 // update current solution
                 reverse(route + i, route + j + 1);
                 upper_cost += change;
@@ -855,7 +824,7 @@ bool Leader::move7_intra_impro(int *route, const int length, const AcceptanceFun
 }
 
 bool Leader::move8_inter_impro(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2,
-    const AcceptanceFunc& accept_func, const double temperature) {
+    AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
 
     memset(temp_r1, 0, sizeof(int) * node_cap);
@@ -875,13 +844,16 @@ bool Leader::move8_inter_impro(int* route1, int* route2, int& length1, int& leng
             if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue; // the same as the current situation, just skip it.
             partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
 
-            if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ || loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) continue;
+            if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ ||
+                loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) continue;
 
-            original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) + instance->get_distance(route2[n2], route2[n2 + 1]);
-            modified_cost = instance->get_distance(route1[n1], route2[n2]) + instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
+            original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
+                            instance->get_distance(route2[n2], route2[n2 + 1]);
+            modified_cost = instance->get_distance(route1[n1], route2[n2]) +
+                            instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 // update
                 upper_cost += change;
                 memcpy(temp_r1, route1, sizeof(int) * node_cap);
@@ -916,7 +888,7 @@ bool Leader::move8_inter_impro(int* route1, int* route2, int& length1, int& leng
 }
 
 bool Leader::move9_inter_impro(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
-    const AcceptanceFunc& accept_func, const double temperature) {
+    AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
 
     memset(temp_r1, 0, sizeof(int) * node_cap);
@@ -943,7 +915,7 @@ bool Leader::move9_inter_impro(int *route1, int *route2, int &length1, int &leng
                             instance->get_distance(route2[n2], route1[n1 + 1]);
 
             change = modified_cost - original_cost;
-            if (accept_func(change, temperature)) {
+            if (accept(rule, change)) {
                 // update
                 upper_cost += change;
                 memcpy(temp_r1, route1, sizeof(int) * node_cap);
