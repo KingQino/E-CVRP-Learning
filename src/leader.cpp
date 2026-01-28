@@ -20,7 +20,7 @@ Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     // ---- reserve for route_pairs (do once) ----
     route_pairs.max_load_factor(0.7f);
 
-    // upper bound pairs ~ num_routes*(num_routes-1)/2
+    // upper-bound number of pairs ~ num_routes*(num_routes-1)/2
     // use route_cap as conservative bound, but cap it to avoid huge memory
     const size_t cap_routes = static_cast<size_t>(std::min(route_cap, 512)); // 512 or 1024 as a safe cap
     const size_t expected_pairs = cap_routes * (cap_routes - 1) / 2;
