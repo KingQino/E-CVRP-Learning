@@ -33,40 +33,6 @@ Leader::~Leader() noexcept {
     delete[] temp_r2; temp_r2 = nullptr;
 }
 
-void Leader::prepare_temp_buffers(const int required_size) {
-    if (temp_buffer_size >= required_size) return;
-
-    delete[] temp_r1;
-    delete[] temp_r2;
-
-    temp_r1 = new int[required_size];
-    temp_r2 = new int[required_size];
-    temp_buffer_size = required_size;
-}
-
-void Leader::prepare_greedy_moves() {
-    intra_greedy_moves = {
-        &Leader::move1_intra_impro,
-        &Leader::move2_intra_impro,
-        &Leader::move3_intra_impro,
-        &Leader::move4_intra_impro,
-        &Leader::move5_intra_impro,
-        &Leader::move6_intra_impro,
-        &Leader::move7_intra_impro
-    };
-
-    inter_greedy_moves = {
-        &Leader::move1_inter_impro,
-        &Leader::move2_inter_impro,
-        &Leader::move3_inter_impro,
-        &Leader::move4_inter_impro,
-        &Leader::move5_inter_impro,
-        &Leader::move6_inter_impro,
-        &Leader::move8_inter_impro,
-        &Leader::move9_inter_impro
-    };
-}
-
 void Leader::load_individual(const Individual* ind) {
     this->upper_cost = ind->upper_cost;
     this->num_routes = ind->num_routes;
@@ -81,22 +47,6 @@ void Leader::load_individual(const Individual* ind) {
 void Leader::export_individual(Individual* ind) const {
     ind->upper_cost = this->upper_cost;
     ind->num_routes = this->num_routes;
-}
-
-void Leader::relocate_pos(int* route, const int from, const int to) {
-    if (from == to) return;
-
-    const int x = route[from];
-
-    if (from < to) {
-        for (int i = from; i < to; ++i)
-            route[i] = route[i + 1];
-    } else { // a > b
-        for (int i = from; i > to; --i)
-            route[i] = route[i - 1];
-    }
-
-    route[to] = x;
 }
 
 void Leader::greedy_descent(Individual *ind) {
@@ -134,6 +84,40 @@ void Leader::greedy_descent(Individual *ind) {
     }
 
     export_individual(ind);
+}
+
+void Leader::prepare_greedy_moves() {
+    intra_greedy_moves = {
+        &Leader::move1_intra_impro,
+        &Leader::move2_intra_impro,
+        &Leader::move3_intra_impro,
+        &Leader::move4_intra_impro,
+        &Leader::move5_intra_impro,
+        &Leader::move6_intra_impro,
+        &Leader::move7_intra_impro
+    };
+
+    inter_greedy_moves = {
+        &Leader::move1_inter_impro,
+        &Leader::move2_inter_impro,
+        &Leader::move3_inter_impro,
+        &Leader::move4_inter_impro,
+        &Leader::move5_inter_impro,
+        &Leader::move6_inter_impro,
+        &Leader::move8_inter_impro,
+        &Leader::move9_inter_impro
+    };
+}
+
+void Leader::prepare_temp_buffers(const int required_size) {
+    if (temp_buffer_size >= required_size) return;
+
+    delete[] temp_r1;
+    delete[] temp_r2;
+
+    temp_r1 = new int[required_size];
+    temp_r2 = new int[required_size];
+    temp_buffer_size = required_size;
 }
 
 bool Leader::perform_intra_move_greedy(const IntraGreedyMemFn fn) {
@@ -221,6 +205,22 @@ bool Leader::perform_inter_move_greedy(const InterGreedyMemFn fn) {
     }
 
     return is_successful;
+}
+
+void Leader::relocate_pos(int* route, const int from, const int to) {
+    if (from == to) return;
+
+    const int x = route[from];
+
+    if (from < to) {
+        for (int i = from; i < to; ++i)
+            route[i] = route[i + 1];
+    } else { // a > b
+        for (int i = from; i > to; --i)
+            route[i] = route[i - 1];
+    }
+
+    route[to] = x;
 }
 
 bool Leader::move1_intra_impro(int* route, const int length, AcceptRule rule) {
