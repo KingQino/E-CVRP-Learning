@@ -5,316 +5,102 @@
 #include "leader_single.hpp"
 
 LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
-    : Leader(engine, instance, preprocessor) {
+    : Leader(engine, instance, preprocessor),
+      op_selector(0, kNumOps - 1) {
 
-    this->move_type_selector = uniform_int_distribution<int>(0, 7);
     this->max_attempts = preprocessor->params.max_attempts;
+
+    ops = {
+        &LeaderSingle::op_relocate_intra,
+        &LeaderSingle::op_relocate_inter,
+        &LeaderSingle::op_swap_intra,
+        &LeaderSingle::op_swap_inter,
+        &LeaderSingle::op_2opt_intra,
+        &LeaderSingle::op_2opt_inter_h2h,
+        &LeaderSingle::op_2opt_inter_h2t,
+        &LeaderSingle::op_relocate_inter_empty
+    };
 }
 
+// random walk
 bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_val) {
     load_individual(ind);
-
     history_cost = history_val;
 
-    bool has_moved = false;
-    switch (move_type_selector(random_engine)) {
-        case 0:
-            has_moved = node_relocation_intra_for_individual(); // M1
-            break;
-        case 1:
-            has_moved = node_relocation_inter_for_individual(); // M2
-            break;
-        case 2:
-            has_moved = node_exchange_intra_for_individual();   // M3
-            break;
-        case 3:
-            has_moved = node_exchange_inter_for_individual();   // M4
-            break;
-        case 4:
-            has_moved = two_opt_intra_for_individual();         // M5
-            break;
-        case 5:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move8_inter(route1, route2, length1, length2, loading1, loading2);}); // M6
-            break;
-        case 6:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2, int& loading1,
-                int& loading2)
-                {return move9_inter(route1, route2, length1, length2, loading1, loading2);}); // M7
-            break;
-        case 7:
-            has_moved = perform_inter_move_with_empty_route([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move1_inter_with_empty_route(route1, route2, length1, length2, loading1, loading2);}); // M8
-            break;
-        default:
-            break;
-    }
+    const int op = op_selector(random_engine);
+    const bool has_moved = (this->*ops[op])();
 
     if (has_moved) export_individual(ind);
     return has_moved;
 }
 
-bool LeaderSingle::action_walk(const double &history_val, const int action) {
-    history_cost = history_val;
-
-    bool has_moved = false;
-    switch (action) {
-        case 0:
-            has_moved = node_relocation_intra_for_individual(); // M1
-            break;
-        case 1:
-            has_moved = node_relocation_inter_for_individual(); // M2
-            break;
-        case 2:
-            has_moved = node_exchange_intra_for_individual();   // M3
-            break;
-        case 3:
-            has_moved = node_exchange_inter_for_individual();   // M4
-            break;
-        case 4:
-            has_moved = two_opt_intra_for_individual();         // M5
-            break;
-        case 5:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move8_inter(route1, route2, length1, length2, loading1, loading2);}); // M6
-            break;
-        case 6:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2, int& loading1,
-                int& loading2)
-                {return move9_inter(route1, route2, length1, length2, loading1, loading2);}); // M7
-            break;
-        case 7:
-            has_moved = perform_inter_move_with_empty_route([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move1_inter_with_empty_route(route1, route2, length1, length2, loading1, loading2);}); // M8
-            break;
-        default:
-            break;
-    }
-
-    return has_moved;
+bool LeaderSingle::op_relocate_intra() {
+    return perform_intra_move(&LeaderSingle::node_relocate_intra); // M1
+}
+bool LeaderSingle::op_relocate_inter() {
+    return perform_inter_move(&LeaderSingle::node_relocate_inter); // M2
+}
+bool LeaderSingle::op_swap_intra() {
+    return perform_intra_move(&LeaderSingle::node_swap_intra);     // M3
+}
+bool LeaderSingle::op_swap_inter() {
+    return perform_inter_move(&LeaderSingle::node_swap_inter);     // M4
+}
+bool LeaderSingle::op_2opt_intra() {
+    return perform_intra_move(&LeaderSingle::two_opt_intra);       // M5
+}
+bool LeaderSingle::op_2opt_inter_h2h() {
+    return perform_inter_move(&LeaderSingle::two_opt_inter_head_to_head);  // M6
+}
+bool LeaderSingle::op_2opt_inter_h2t() {
+    return perform_inter_move(&LeaderSingle::two_opt_inter_head_to_tail);  // M7
+}
+bool LeaderSingle::op_relocate_inter_empty() {
+    return perform_inter_move_with_empty_route(&LeaderSingle::node_relocate_inter_with_empty_route); // M8
 }
 
-bool LeaderSingle::random_walk(Individual* ind, const double& history_val) {
-    load_individual(ind);
+bool LeaderSingle::perform_intra_move(const IntraMemFn fn) {
+    if (num_routes < 1) return false;
 
-    history_cost = history_val;
-
-    bool has_moved = false;
-    switch (move_type_selector(random_engine)) {
-        case 0:
-            has_moved = node_relocation_intra_for_individual(); // M1
-            break;
-        case 1:
-            has_moved = node_relocation_inter_for_individual(); // M2
-            break;
-        case 2:
-            has_moved = node_exchange_intra_for_individual();   // M3
-            break;
-        case 3:
-            has_moved = node_exchange_inter_for_individual();   // M4
-            break;
-        case 4:
-            has_moved = two_opt_intra_for_individual();         // M5
-            break;
-        case 5:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move8_inter(route1, route2, length1, length2, loading1, loading2);}); // M6
-            break;
-        case 6:
-            has_moved = perform_inter_move([this](int* route1, int* route2, int& length1, int& length2, int& loading1,
-                int& loading2)
-                {return move9_inter(route1, route2, length1, length2, loading1, loading2);}); // M7
-            break;
-        case 7:
-            has_moved = perform_inter_move_with_empty_route([this](int* route1, int* route2, int& length1, int& length2,
-                int& loading1, int& loading2)
-                {return move1_inter_with_empty_route(route1, route2, length1, length2, loading1, loading2);}); // M8
-            break;
-        default:
-            break;
-    }
-
-    export_individual(ind);
-    return has_moved;
-}
-
-bool LeaderSingle::two_opt_for_single_route(int* route, const int length) {
-    if (length < 5) return false;
-
-    bool is_accepted = false;
-
-    std::uniform_int_distribution<int> distI(1, length - 3);
-    const int i = distI(random_engine);
-
-    for (int j = i + 1; j < length - 1; ++j) {
-        // Calculate the cost difference between the old route and the new route obtained by swapping arcs
-        const double original_cost = instance->get_distance(route[i - 1], route[i]) + instance->get_distance(
-                                   route[j], route[j + 1]);
-        const double modified_cost = instance->get_distance(route[i - 1], route[j]) + instance->get_distance(
-                                   route[i], route[j + 1]);
-
-        if (double change = modified_cost - original_cost; late_accept(change)) {
-            // update current solution
-            reverse(route + i, route + j + 1);
-            upper_cost += change;
-
-            is_accepted = true;
-            break;
-        }
-    }
-
-    return is_accepted;
-}
-
-bool LeaderSingle::two_opt_intra_for_individual() {
     bool is_moved = false;
     int search_depth = 0;
 
+    dist_route.param(Param(0, num_routes - 1));
     while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int random_route_idx = dist(random_engine);
+        const int r = dist_route(random_engine);
 
-        is_moved = two_opt_for_single_route(routes[random_route_idx], num_nodes_per_route[random_route_idx]);
-
+        is_moved = (this->*fn)(routes[r], num_nodes_per_route[r], AcceptRule::Late);
         search_depth++;
     }
 
     return is_moved;
 }
 
-bool LeaderSingle::node_relocation_for_single_route(int *route, const int length) {
-    if (length <= 4) return false;
-
-    bool is_accepted = false;
-
-    std::uniform_int_distribution<int> dist(1, length - 2);
-    const int i = dist(random_engine);
-
-    double original_cost, modified_cost;
-    for (int j = 1; j < length - 1; j++) {
-        if (i == j) continue;
-
-        if (i < j) {
-            original_cost = instance->get_distance(route[i - 1], route[i]) +
-                            instance->get_distance(route[i], route[i + 1]) +
-                            instance->get_distance(route[j], route[j + 1]);
-            modified_cost = instance->get_distance(route[i - 1], route[i + 1]) +
-                            instance->get_distance(route[j], route[i]) +
-                            instance->get_distance(route[i], route[j + 1]);
-        } else {
-            original_cost = instance->get_distance(route[i - 1], route[i]) +
-                            instance->get_distance(route[i], route[i + 1]) +
-                            instance->get_distance(route[j - 1], route[j]);
-            modified_cost = instance->get_distance(route[j - 1], route[i]) +
-                            instance->get_distance(route[i], route[j]) +
-                            instance->get_distance(route[i - 1], route[i + 1]);
-        }
-
-        if (double change = modified_cost - original_cost; late_accept(change)) {
-            relocate_pos(route, i, j);
-            upper_cost += change;
-
-            is_accepted = true;
-            break;
-        }
-    }
-
-    return is_accepted;
-}
-
-bool LeaderSingle::node_relocation_intra_for_individual() {
-    bool is_moved = false;
-    int search_depth = 0;
-
-    while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int random_route_idx = dist(random_engine);
-
-        is_moved = node_relocation_for_single_route(routes[random_route_idx], num_nodes_per_route[random_route_idx]);
-
-        search_depth++;
-    }
-
-    return is_moved;
-}
-
-
-bool LeaderSingle::node_relocation_between_two_routes(int *route1, int *route2, int &length1, int &length2,
-                                                     int &loading1, int &loading2) {
-    if (length1 < 3 || length2 < 3) return false;
-
-    bool is_accepted = false;
-
-    vector<int> possible_r1_idx;
-    for (int i = 1; i < length1 - 1; ++i) {
-        if (loading2 + instance->get_customer_demand_(route1[i]) <= instance->max_vehicle_capa_) {
-            possible_r1_idx.push_back(i);
-        }
-    }
-    if (possible_r1_idx.empty()) return false;
-    std::uniform_int_distribution<int> dist(0, static_cast<int>(possible_r1_idx.size()) - 1);
-    const int i = possible_r1_idx[dist(random_engine)];
-
-    for (int j = 0; j < length2 - 1; ++j) {
-        const double old_cost = instance->get_distance(route1[i - 1], route1[i]) +
-                                instance->get_distance(route1[i], route1[i + 1]) +
-                                instance->get_distance(route2[j], route2[j + 1]);
-        const double new_cost = instance->get_distance(route1[i - 1], route1[i + 1]) +
-                                instance->get_distance(route2[j], route1[i]) +
-                                instance->get_distance(route1[i], route2[j + 1]);
-
-        if (double change = new_cost - old_cost; late_accept(change)) {
-            const int x = route1[i];
-            for (int p = i; p < length1 - 1; p++) {
-                route1[p] = route1[p + 1];
-            }
-            length1--;
-            loading1 -= instance->get_customer_demand_(x);
-            for (int q = length2; q > j + 1; q--) {
-                route2[q] = route2[q - 1];
-            }
-            route2[j + 1] = x;
-            length2++;
-            loading2 += instance->get_customer_demand_(x);
-            upper_cost += change;
-
-            is_accepted = true;
-            break;
-        }
-    }
-
-    return is_accepted;
-}
-
-bool LeaderSingle::node_relocation_inter_for_individual() {
-    if (num_routes == 1) return false;
+bool LeaderSingle::perform_inter_move(const InterMemFn fn) {
+    if (num_routes <= 1) return false;
 
     bool is_moved = false;
     int search_depth = 0;
 
-    while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int r1 = dist(random_engine);
-        bool is_diff_route = false;
-        int r2 = 0;
-        while (!is_diff_route) {
-            r2 = dist(random_engine);
-            if (r1 != r2) {
-                is_diff_route = true;
-            }
-        }
+    auto set_route_dist_param = [&](){
+        dist_route.param(Param(0, num_routes - 1));
+    };
+    set_route_dist_param();
 
-        is_moved = node_relocation_between_two_routes(routes[r1], routes[r2],
-            num_nodes_per_route[r1], num_nodes_per_route[r2],
-            demand_sum_per_route[r1], demand_sum_per_route[r2]);
+    while (!is_moved && search_depth < max_attempts) {
+        // randomly generate two different route indices
+        const int r1 = dist_route(random_engine);
+        int r2;
+        do {
+            r2 = dist_route(random_engine);
+        } while (r1 == r2);
+
+        is_moved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
+                            demand_sum_per_route[r1], demand_sum_per_route[r2], AcceptRule::Late);
 
         if (is_moved) {
             clean_empty_routes(r1, r2);
+            set_route_dist_param(); // reset the route distribution range after possible route removal
         }
 
         search_depth++;
@@ -323,111 +109,21 @@ bool LeaderSingle::node_relocation_inter_for_individual() {
     return is_moved;
 }
 
-bool LeaderSingle::node_exchange_for_single_route(int *route, const int length) {
-    if (length < 6) return false;
-
-    bool is_accepted = false;
-
-    std::uniform_int_distribution<int> distI(1, length - 4);
-    const int i = distI(random_engine);
-    for (int j = i + 2; j < length - 1; ++j) {
-        const double original_cost = instance->get_distance(route[i - 1], route[i]) +
-                                     instance->get_distance(route[i], route[i + 1]) +
-                                     instance->get_distance(route[j - 1], route[j]) +
-                                     instance->get_distance(route[j], route[j + 1]);
-        const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
-                                     instance->get_distance(route[j], route[i + 1]) +
-                                     instance->get_distance(route[j - 1], route[i]) +
-                                     instance->get_distance(route[i], route[j + 1]);
-
-        if (double change = modified_cost - original_cost; late_accept(change)) {
-            swap(route[i], route[j]);
-            upper_cost += change;
-
-            is_accepted = true;
-            break;
-        }
-
-    }
-
-    return is_accepted;
-}
-
-bool LeaderSingle::node_exchange_intra_for_individual() {
-    bool is_moved = false;
-    int search_depth = 0;
-
-    while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int random_route_idx = dist(random_engine);
-
-        is_moved = node_exchange_for_single_route(routes[random_route_idx], num_nodes_per_route[random_route_idx]);
-
-        search_depth++;
-    }
-
-    return is_moved;
-}
-
-
-bool LeaderSingle::node_exchange_between_two_routes(int* route1, int* route2, const int length1, const int length2,
-    int& loading1, int& loading2) {
-    if (length1 < 3 || length2 < 3) return false;
-
-    bool is_accepted = false;
-
-    std::uniform_int_distribution<int> distI(1, length1 - 2);
-    const int i = distI(random_engine);
-    for (int j = 1; j < length2 - 1; ++j) {
-        const int demand_I = instance->get_customer_demand_(route1[i]);
-        const int demand_J = instance->get_customer_demand_(route2[j]);
-        if (loading1 - demand_I + demand_J <= instance->max_vehicle_capa_ && loading2 - demand_J + demand_I <= instance->max_vehicle_capa_) {
-            const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
-                                         instance->get_distance(route1[i], route1[i + 1]) +
-                                         instance->get_distance(route2[j - 1], route2[j]) +
-                                         instance->get_distance(route2[j], route2[j + 1]);
-            const double modified_cost = instance->get_distance(route1[i - 1], route2[j]) +
-                                         instance->get_distance(route2[j], route1[i + 1]) +
-                                         instance->get_distance(route2[j - 1], route1[i]) +
-                                         instance->get_distance(route1[i], route2[j + 1]);
-
-            if (double change = modified_cost - original_cost; late_accept(change)) {
-                swap(route1[i], route2[j]);
-                loading1 = loading1 - demand_I + demand_J;
-                loading2 = loading2 - demand_J + demand_I;
-                upper_cost += change;
-
-                is_accepted = true;
-                break;
-            }
-
-        }
-    }
-
-    return is_accepted;
-}
-
-bool LeaderSingle::node_exchange_inter_for_individual() {
-    if (num_routes == 1) return false;
+bool LeaderSingle::perform_inter_move_with_empty_route(const InterMemFn fn) {
+    if (num_routes < 1) return false;
 
     bool is_moved = false;
     int search_depth = 0;
 
     while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int r1 = dist(random_engine);
-        bool is_diff_route = false;
-        int r2 = 0;
-        while (!is_diff_route) {
-            r2 = dist(random_engine);
-            if (r1 != r2) {
-                is_diff_route = true;
-            }
-        }
+        dist_route.param(Param(0, num_routes - 1));
+        const int r1 = dist_route(random_engine);
+        const int r2 = num_routes; // empty route
 
-        is_moved = node_exchange_between_two_routes(routes[r1], routes[r2],
-            num_nodes_per_route[r1], num_nodes_per_route[r2],
-            demand_sum_per_route[r1], demand_sum_per_route[r2]);
+        is_moved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
+            demand_sum_per_route[r1], demand_sum_per_route[r2], AcceptRule::Late);
+
+        if (is_moved) num_routes++;
 
         search_depth++;
     }
@@ -458,83 +154,213 @@ void LeaderSingle::clean_empty_routes(const int r1, const int r2) {
     std::fill(demand_sum_per_route + num_routes, demand_sum_per_route + route_cap, 0);
 }
 
-bool LeaderSingle::perform_intra_move(const std::function<bool(int *, int)>& move_func) const {
-    if (num_routes < 1) return false;
+bool LeaderSingle::node_relocate_intra(int *route, int length, AcceptRule rule) {
+    if (length <= 4) return false;
 
-    bool is_moved = false;
-    int search_depth = 0;
+    bool is_accepted = false;
 
-    while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int random_route_idx = dist(random_engine);
+    dist_i.param(Param(1, length - 2));
+    const int i = dist_i(random_engine);
 
-        is_moved = move_func(routes[random_route_idx], num_nodes_per_route[random_route_idx]);
-        search_depth++;
-    }
+    double original_cost, modified_cost;
+    for (int j = 1; j < length - 1; j++) {
+        if (i == j) continue;
 
-    return is_moved;
-}
-
-bool LeaderSingle::perform_inter_move(const std::function<bool(int *, int *, int &, int &, int &, int &)>& move_func) {
-    if (num_routes <= 1) return false;
-
-    bool is_moved = false;
-    int search_depth = 0;
-
-    int r2;
-    while (!is_moved && search_depth < max_attempts) {
-        // randomly generate two different route indices
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int r1 = dist(random_engine);
-        do {
-            r2 = dist(random_engine);
-        } while (r1 == r2);
-
-        is_moved = move_func(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],demand_sum_per_route[r1], demand_sum_per_route[r2]);
-
-        if (is_moved) {
-            clean_empty_routes(r1, r2);
+        if (i < j) {
+            original_cost = instance->get_distance(route[i - 1], route[i]) +
+                            instance->get_distance(route[i], route[i + 1]) +
+                            instance->get_distance(route[j], route[j + 1]);
+            modified_cost = instance->get_distance(route[i - 1], route[i + 1]) +
+                            instance->get_distance(route[j], route[i]) +
+                            instance->get_distance(route[i], route[j + 1]);
+        } else {
+            original_cost = instance->get_distance(route[i - 1], route[i]) +
+                            instance->get_distance(route[i], route[i + 1]) +
+                            instance->get_distance(route[j - 1], route[j]);
+            modified_cost = instance->get_distance(route[j - 1], route[i]) +
+                            instance->get_distance(route[i], route[j]) +
+                            instance->get_distance(route[i - 1], route[i + 1]);
         }
 
-        search_depth++;
-    }
+        const double change = modified_cost - original_cost;
+        if (accept(rule, change)) {
+            relocate_pos(route, i, j);
+            upper_cost += change;
 
-    return is_moved;
-}
-
-bool LeaderSingle::perform_inter_move_with_empty_route(const std::function<bool(int *, int *, int &, int &, int &, int &)> &move_func) {
-    if (num_routes < 1) return false;
-
-    bool is_moved = false;
-    int search_depth = 0;
-
-    while (!is_moved && search_depth < max_attempts) {
-        std::uniform_int_distribution<int> dist(0, num_routes - 1);
-        const int r1 = dist(random_engine);
-        const int r2 = num_routes; // empty route
-
-        is_moved = move_func(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],demand_sum_per_route[r1], demand_sum_per_route[r2]);
-
-        if (is_moved) {
-            num_routes++;
+            is_accepted = true;
+            break;
         }
-
-        search_depth++;
     }
 
-    return is_moved;
+    return is_accepted;
 }
 
-bool LeaderSingle::move8_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2) {
+bool LeaderSingle::node_relocate_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
+    int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
 
-    memset(temp_r1, 0, sizeof(int) * node_cap);
-    memset(temp_r2, 0, sizeof(int) * node_cap);
+    bool is_accepted = false;
+
+    // count all possible r1 indices
+    int count_possible_r1_idx = 0;
+    for (int i = 1; i < length1 - 1; ++i) {
+        if (loading2 + instance->get_customer_demand_(route1[i]) <= instance->max_vehicle_capa_) {
+            ++count_possible_r1_idx;
+        }
+    }
+    if (count_possible_r1_idx == 0) return false; // no possible r1 index, then return false
+
+    dist_i.param(Param(0, count_possible_r1_idx - 1));
+    int pick = dist_i(random_engine);
+
+    // select the r1 index based on the random pick
+    int i_selected = -1;
+    for (int i = 1; i < length1 - 1; ++i) {
+        if (loading2 + instance->get_customer_demand_(route1[i]) <= instance->max_vehicle_capa_) {
+            if (pick-- == 0) { i_selected = i; break; }
+        }
+    }
+    const int i = i_selected;
+
+    for (int j = 0; j < length2 - 1; ++j) {
+        const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
+                                     instance->get_distance(route1[i], route1[i + 1]) +
+                                     instance->get_distance(route2[j], route2[j + 1]);
+        const double modified_cost = instance->get_distance(route1[i - 1], route1[i + 1]) +
+                                     instance->get_distance(route2[j], route1[i]) +
+                                     instance->get_distance(route1[i], route2[j + 1]);
+
+        const double change = modified_cost - original_cost;
+
+        if (accept(rule, change)) {
+            const int x = route1[i];
+            for (int p = i; p < length1 - 1; p++) {
+                route1[p] = route1[p + 1];
+            }
+            length1--;
+            loading1 -= instance->get_customer_demand_(x);
+            for (int q = length2; q > j + 1; q--) {
+                route2[q] = route2[q - 1];
+            }
+            route2[j + 1] = x;
+            length2++;
+            loading2 += instance->get_customer_demand_(x);
+            upper_cost += change;
+
+            is_accepted = true;
+            break;
+        }
+    }
+
+    return is_accepted;
+}
+
+bool LeaderSingle::node_swap_intra(int *route, int length, AcceptRule rule) {
+    if (length < 6) return false;
+
+    bool is_accepted = false;
+
+    dist_i.param(Param(1, length - 4));
+    const int i = dist_i(random_engine);
+    for (int j = i + 2; j < length - 1; ++j) {
+        const double original_cost = instance->get_distance(route[i - 1], route[i]) +
+                                     instance->get_distance(route[i], route[i + 1]) +
+                                     instance->get_distance(route[j - 1], route[j]) +
+                                     instance->get_distance(route[j], route[j + 1]);
+        const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
+                                     instance->get_distance(route[j], route[i + 1]) +
+                                     instance->get_distance(route[j - 1], route[i]) +
+                                     instance->get_distance(route[i], route[j + 1]);
+
+        const double change = modified_cost - original_cost;
+        if (accept(rule, change)) {
+            swap(route[i], route[j]);
+            upper_cost += change;
+
+            is_accepted = true;
+            break;
+        }
+
+    }
+
+    return is_accepted;
+}
+
+bool LeaderSingle::node_swap_inter(int *route1, int *route2, int &length1, int &length2, int &loading1, int &loading2,
+    AcceptRule rule) {
+    if (length1 < 3 || length2 < 3) return false;
+
+    bool is_accepted = false;
+
+    dist_i.param(Param(1, length1 - 2));
+    const int i = dist_i(random_engine);
+    for (int j = 1; j < length2 - 1; ++j) {
+        const int demand_I = instance->get_customer_demand_(route1[i]);
+        const int demand_J = instance->get_customer_demand_(route2[j]);
+        if (loading1 - demand_I + demand_J <= instance->max_vehicle_capa_ && loading2 - demand_J + demand_I <= instance->max_vehicle_capa_) {
+            const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
+                                         instance->get_distance(route1[i], route1[i + 1]) +
+                                         instance->get_distance(route2[j - 1], route2[j]) +
+                                         instance->get_distance(route2[j], route2[j + 1]);
+            const double modified_cost = instance->get_distance(route1[i - 1], route2[j]) +
+                                         instance->get_distance(route2[j], route1[i + 1]) +
+                                         instance->get_distance(route2[j - 1], route1[i]) +
+                                         instance->get_distance(route1[i], route2[j + 1]);
+
+            const double change = modified_cost - original_cost;
+            if (accept(rule, change)) {
+                swap(route1[i], route2[j]);
+                loading1 = loading1 - demand_I + demand_J;
+                loading2 = loading2 - demand_J + demand_I;
+                upper_cost += change;
+
+                is_accepted = true;
+                break;
+            }
+
+        }
+    }
+
+    return is_accepted;
+}
+
+bool LeaderSingle::two_opt_intra(int *route, int length, AcceptRule rule) {
+    if (length < 5) return false;
+
+    bool is_accepted = false;
+
+    dist_i.param(Param(1, length - 3));
+    const int i = dist_i(random_engine);
+
+    for (int j = i + 1; j < length - 1; ++j) {
+        // Calculate the cost difference between the old route and the new route obtained by swapping arcs
+        const double original_cost = instance->get_distance(route[i - 1], route[i]) +
+                                     instance->get_distance(route[j], route[j + 1]);
+        const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
+                                     instance->get_distance(route[i], route[j + 1]);
+
+        const double change = modified_cost - original_cost;
+        if (accept(rule, change)) {
+            // update current solution
+            reverse(route + i, route + j + 1);
+            upper_cost += change;
+
+            is_accepted = true;
+            break;
+        }
+    }
+
+    return is_accepted;
+}
+
+bool LeaderSingle::two_opt_inter_head_to_head(int *route1, int *route2, int &length1, int &length2, int &loading1,
+    int &loading2, AcceptRule rule) {
+    if (length1 < 3 || length2 < 3) return false;
 
     bool has_moved = false;
 
-    std::uniform_int_distribution<int> distN1(0, length1 - 2);
-    const int n1 = distN1(random_engine);
+    dist_i.param(Param(0, length1 - 2));
+    const int n1 = dist_i(random_engine);
     int partial_dem_r1 = 0; // the partial demand of route r1, i.e., the head partial route
     for (int i = 0; i <= n1; i++) {
         partial_dem_r1 += instance->get_customer_demand_(route1[i]);
@@ -552,7 +378,9 @@ bool LeaderSingle::move8_inter(int* route1, int* route2, int& length1, int& leng
         const double modified_cost = instance->get_distance(route1[n1], route2[n2]) +
                                      instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
 
-        if (double change = modified_cost - original_cost; late_accept(change)) {
+        const double change = modified_cost - original_cost;
+
+        if (accept(rule, change)) {
             // update
             upper_cost += change;
             memcpy(temp_r1, route1, sizeof(int) * node_cap);
@@ -575,6 +403,9 @@ bool LeaderSingle::move8_inter(int* route1, int* route2, int& length1, int& leng
             loading1 = new_dem_sum_1;
             loading2 = new_dem_sum_2;
 
+            std::fill(route1 + length1, route1 + node_cap, 0);
+            std::fill(route2 + length2, route2 + node_cap, 0);
+
             has_moved = true;
             break;
         }
@@ -583,15 +414,12 @@ bool LeaderSingle::move8_inter(int* route1, int* route2, int& length1, int& leng
     return has_moved;
 }
 
-bool LeaderSingle::move9_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2) {
-    if (length1 < 3 || length2 < 3) return false;
-
-    memset(temp_r1, 0, sizeof(int) * node_cap);
-
+bool LeaderSingle::two_opt_inter_head_to_tail(int *route1, int *route2, int &length1, int &length2, int &loading1,
+    int &loading2, AcceptRule rule) {
     bool has_moved = false;
 
-    std::uniform_int_distribution<int> distN1(0, length1 - 2);
-    const int n1 = distN1(random_engine);
+    dist_i.param(Param(0, length1 - 2));
+    const int n1 = dist_i(random_engine);
     int partial_dem_r1 = 0; // the partial demand of route r1, i.e., the head partial route
     for (int i = 0; i <= n1; i++) {
         partial_dem_r1 += instance->get_customer_demand_(route1[i]);
@@ -599,34 +427,43 @@ bool LeaderSingle::move9_inter(int* route1, int* route2, int& length1, int& leng
 
     int partial_dem_r2 = 0;
     for (int n2 = 0; n2 < length2 - 1; ++n2) {
-        if ((n1 == 0 && n2 == 0) || (n1 == length1 - 2 && n2 == length2 - 2)) continue;
+        if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue; // the same as the current situation, just skip it.
         partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
 
-        if (partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_ || partial_dem_r2 + loading1 - partial_dem_r1 > instance->max_vehicle_capa_) continue;
+        if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ || loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) continue;
 
         const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
                                      instance->get_distance(route2[n2], route2[n2 + 1]);
-        const double modified_cost = instance->get_distance(route1[n1], route2[n2 + 1]) +
-                                     instance->get_distance(route2[n2], route1[n1 + 1]);
+        const double modified_cost = instance->get_distance(route1[n1], route2[n2]) +
+                                     instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
 
-        if (double change = modified_cost - original_cost; late_accept(change)) {
+        const double change = modified_cost - original_cost;
+
+        if (accept(rule, change)) {
             // update
             upper_cost += change;
             memcpy(temp_r1, route1, sizeof(int) * node_cap);
             int counter1 = n1 + 1;
-            for (int i = n2 + 1; i < length2; i++) {
+            for (int i = n2; i >= 0; i--) {
                 route1[counter1++] = route2[i];
             }
-            int counter2 = n2 + 1;
-            for (int i = n1 + 1; i < length1; i++) {
-                route2[counter2++] = temp_r1[i];
+            int counter2 = 0;
+            for (int i = length1 - 1; i >= n1 + 1; i--) {
+                temp_r2[counter2++] = temp_r1[i];
             }
+            for (int i = n2 + 1; i < length2; i++) {
+                temp_r2[counter2++] = route2[i];
+            }
+            memcpy(route2, temp_r2, sizeof(int) * node_cap);
             length1 = counter1;
             length2 = counter2;
-            const int new_dem_sum_1 = partial_dem_r1 + loading2 - partial_dem_r2;
-            const int new_dem_sum_2 = partial_dem_r2 + loading1 - partial_dem_r1;
+            const int new_dem_sum_1 = partial_dem_r1 + partial_dem_r2;
+            const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - partial_dem_r2;
             loading1 = new_dem_sum_1;
             loading2 = new_dem_sum_2;
+
+            std::fill(route1 + length1, route1 + node_cap, 0);
+            std::fill(route2 + length2, route2 + node_cap, 0);
 
             has_moved = true;
             break;
@@ -636,14 +473,14 @@ bool LeaderSingle::move9_inter(int* route1, int* route2, int& length1, int& leng
     return has_moved;
 }
 
-bool LeaderSingle::move1_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2, int &loading1,
-                                               int &loading2) {
+bool LeaderSingle::node_relocate_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2,
+    int &loading1, int &loading2, AcceptRule rule) {
     if (length1 < 4 || length2 != 0) return false; // make sure it won't generate empty route
 
     bool has_moved = false;
 
-    std::uniform_int_distribution<int> dist(1, length1 - 2);
-    const int i = dist(random_engine);
+    dist_i.param(Param(1, length1 - 2));
+    const int i = dist_i(random_engine);
     const int x = route1[i];
 
     const double original_cost = instance->get_distance(route1[i - 1], x) +
@@ -652,7 +489,8 @@ bool LeaderSingle::move1_inter_with_empty_route(int *route1, int *route2, int &l
                                  instance->get_distance(route2[0], x) +
                                  instance->get_distance(x, route2[1]);
 
-    if (const double change = modified_cost - original_cost; late_accept(change)) {
+    const double change = modified_cost - original_cost;
+    if (accept(rule, change)) {
         for (int p = i; p < length1 - 1; p++) {
             route1[p] = route1[p + 1];
         }

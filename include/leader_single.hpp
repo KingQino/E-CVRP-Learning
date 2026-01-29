@@ -11,41 +11,69 @@
 
 #include "leader.hpp"
 
+using Param = std::uniform_int_distribution<int>::param_type;
+
 class LeaderSingle final : public Leader {
 public:
-    std::uniform_int_distribution<> move_type_selector;
-    int max_attempts;
-
     explicit LeaderSingle(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
     bool neighbourhood_explore(Individual* ind, const double& history_val) override;
 
-    /* =========================================================== */
-    /* Random walk */
-    bool random_walk(Individual* ind, const double& history_val);    // Random walk exploration with late acceptance criteria
-    bool action_walk(const double& history_val, int action); // Action-based exploration with late acceptance criteria
+    int max_attempts = 0;
 
-    bool two_opt_for_single_route(int* route, int length);
-    bool two_opt_intra_for_individual();
-    bool node_relocation_for_single_route(int* route, int length);
-    bool node_relocation_intra_for_individual(); // three-arcs exchange, intra-route
-    bool node_relocation_between_two_routes(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-    bool node_relocation_inter_for_individual(); // three-arcs exchange, inter-route
-    bool node_exchange_for_single_route(int* route, int length);
-    bool node_exchange_intra_for_individual();   // four-arcs exchange, intra-route
-    bool node_exchange_between_two_routes(int* route1, int* route2, int length1, int length2, int& loading1, int& loading2);
-    bool node_exchange_inter_for_individual();   // four-arcs exchange, inter-route
+protected:
+    /* ============================ */
+    /* Config / constants / types   */
+    static constexpr int kNumIntraNeigh = 3;
+    static constexpr int kNumInterNeigh = 4;
+    static constexpr int kNumInterEmptyNeigh = 1;
+    static constexpr int kNumOps = kNumIntraNeigh + kNumInterNeigh + kNumInterEmptyNeigh;
 
-    void clean_empty_routes(int r1, int r2); // clean possible empty routes after move
-    bool perform_intra_move(const std::function<bool(int*, int)>& move_func) const;
-    bool perform_inter_move(const std::function<bool(int*, int*, int&, int&, int&, int&)>& move_func);
-    bool perform_inter_move_with_empty_route(const std::function<bool(int*, int*, int&, int&, int&, int&)>& move_func);
-    bool move8_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2); // 2-opt inter-route move 1
-    bool move9_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2); // 2-opt inter-route move 2
-    bool move1_inter_with_empty_route(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-    // move8: head-to-head two-way 2-opt
-    // move9: tail-to-tail two-way 2-opt
-    // move1: insert one customer from route1 to new empty route
+    using OpFn       = bool (LeaderSingle::*)();
+    using IntraMemFn = bool (LeaderSingle::*)(int* route, int length, AcceptRule);
+    using InterMemFn = bool (LeaderSingle::*)(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2, AcceptRule);
 
+    /* ============================ */
+    /* Operator selection (table)   */
+    std::array<OpFn, kNumOps> ops{};
+    std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
+
+    bool op_relocate_intra();
+    bool op_relocate_inter();
+    bool op_swap_intra();
+    bool op_swap_inter();
+    bool op_2opt_intra();
+    bool op_2opt_inter_h2h();
+    bool op_2opt_inter_h2t();
+    bool op_relocate_inter_empty();
+
+    /* ============================ */
+    /* Neighbourhood operator wrappers       */
+
+    bool perform_intra_move(IntraMemFn fn);
+    bool perform_inter_move(InterMemFn fn);
+    bool perform_inter_move_with_empty_route(InterMemFn fn);
+
+    /* ============================ */
+    /* RNG helpers (hot path)       */
+    std::uniform_int_distribution<int> dist_route;
+    std::uniform_int_distribution<int> dist_i;
+    std::uniform_int_distribution<int> dist_j;
+
+    /* ============================ */
+    /* Operators (primitive moves)  */
+    void clean_empty_routes(int r1, int r2);
+
+    bool node_relocate_intra(int* route, int length, AcceptRule rule);
+    bool node_swap_intra(int* route, int length, AcceptRule rule);
+    bool two_opt_intra(int* route, int length, AcceptRule rule);
+
+    bool node_relocate_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool node_swap_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool two_opt_inter_head_to_head(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool two_opt_inter_head_to_tail(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+
+    bool node_relocate_inter_with_empty_route(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
 };
 
-#endif //LEADER_SINGLE_HPP
+#endif // LEADER_SINGLE_HPP
+
