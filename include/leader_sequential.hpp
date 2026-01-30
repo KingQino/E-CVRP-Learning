@@ -12,50 +12,113 @@
 
 #include "leader.hpp"
 
-using Param = std::uniform_int_distribution<int>::param_type;
+#include <cstring>
+#include <array>
+#include <cassert>
+
+using Param   = std::uniform_int_distribution<int>::param_type;
+using Param64 = std::uniform_int_distribution<int64_t>::param_type;
 
 class LeaderSequential final : public Leader {
 public:
-    // A temporary solution used in the sequential solution chain, which will be updated at each move.
-    int** temp_routes = nullptr;
-    int temp_num_routes = 0;
-    int* temp_num_nodes_per_route = nullptr;
-    int* temp_demand_sum_per_route = nullptr;
-    double temp_upper_cost = 0.0;
+    explicit LeaderSequential(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
+    ~LeaderSequential() noexcept override;
 
-    std::uniform_int_distribution<int> dist_move_selector;
+    bool neighbourhood_explore(Individual* ind, const double& history_val) override;
+    void on_after_load(const Individual* ind) override;
 
-    std::uniform_int_distribution<int> dist_route;
-    std::uniform_int_distribution<int> dist_i;
-    std::uniform_int_distribution<int> dist_j;
-
-    // Luby sequence state
+    // ---- SHCS chain control ----
     uint64_t luby_iter = 1;
     int max_chain_len = 1024;
 
-    explicit LeaderSequential(std::mt19937& engine, Case *instance, Preprocessor *preprocessor);
-    void on_after_load(const Individual* ind) override;
-    bool neighbourhood_explore(Individual* ind, const double& history_val) override;
+protected:
+    inline void ensure_writable(const int r) const {
+        if (touched[r] == 0) {
+            std::memcpy(pool_routes_[r], v_routes[r], sizeof(int) * node_cap);
+            v_routes[r] = pool_routes_[r];
+            touched[r] = 1;
+        }
+    }
 
-    /* =========================================================== */
-    // Sequential Heuristic Chain Sampling (SHCS) operators
-    // For each operator(heuristic), we are doing:
-    //     select a single route/ route pairs randomly
-    //     select node i and j randomly
-    //     apply the move, update the temporary solution
-    bool two_opt_intra_sample();
-    bool two_opt_inter_sample_head_to_head(); // head-to-head 2-opt between two routes
-    bool two_opt_inter_sample_head_to_tail(); // head-to-tail 2-opt between two routes
-    bool node_relocation_intra_sample(); // head-to-tail node relocation between two routes
-    bool node_relocation_inter_sample(); // three-arcs exchange between two routes
-    bool node_swap_intra_sample();  // four-arcs exchange within a single route
-    bool node_swap_inter_sample();  // four-arcs exchange between two routes
-    bool node_relocation_inter_sample_to_empty_route(); // relocate one node from a route to an empty route
-    void clean_empty_temp_routes(int r1, int r2); // clean possible empty routes after move
+    inline void ensure_empty_writable(const int r) const {
+        assert(r >= 0 && r < route_cap);
 
-    static int luby_value_u64(uint64_t i);
+        std::memset(pool_routes_[r], 0, sizeof(int) * node_cap);
+        v_routes[r] = pool_routes_[r];
+        touched[r] = 1;
+        v_num_nodes_per_route[r] = 0;
+        v_demand_sum_per_route[r] = 0;
+    }
+
+    /* ============================ */
+    /* Working solution (v_*) + pool */
+    int**    pool_routes_ = nullptr;  // pre-allocated route buffers (pool)
+    uint8_t* touched = nullptr;       // touched flags for routes in v_*
+
+    int**  v_routes = nullptr;        // working solution pointers: each pointer to either routes[r] or temp_pool_routes[r]
+    int*   v_num_nodes_per_route = nullptr;
+    int*   v_demand_sum_per_route = nullptr;
+    int    v_num_routes = 0;
+    double v_upper_cost = 0.0;
+
+    /* ============================ */
+    /* Function pointer types        */
+    using IntraFn = bool (LeaderSequential::*)(int* route, int length);
+    using InterFn = bool (LeaderSequential::*)(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+
+    using OpFn = bool (LeaderSequential::*)();
+
+    /* ============================ */
+    /* Wrappers (route sampling etc.) */
+    bool perform_intra(IntraFn fn);
+    bool perform_inter(InterFn fn);
+    bool perform_inter_empty(InterFn fn);
+
+    void clean_empty_v_routes(int r1, int r2);
+
+    /* ============================ */
+    /* “On” operators (act on given routes) */
+    bool node_relocate_intra_on(int* route, int length);
+    bool node_swap_intra_on(int* route, int length);
+    bool two_opt_intra_on(int* route, int length);
+
+    bool node_relocate_inter_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+    bool node_swap_inter_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+    bool two_opt_inter_h2h_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+    bool two_opt_inter_h2t_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+
+    bool node_relocate_to_empty_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+
+    /* ============================ */
+    /* Operator set + selection      */
+    static constexpr int kNumIntraNeigh = 3;
+    static constexpr int kNumInterNeigh = 4;
+    static constexpr int kNumInterEmptyNeigh = 1;
+    static constexpr int kNumOps = kNumIntraNeigh + kNumInterNeigh + kNumInterEmptyNeigh;
+
+    std::array<OpFn, kNumOps> ops{};
+    std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
+
+    bool op_relocate_intra();
+    bool op_relocate_inter();
+    bool op_swap_intra();
+    bool op_swap_inter();
+    bool op_2opt_intra();
+    bool op_2opt_inter_h2h();
+    bool op_2opt_inter_h2t();
+    bool op_relocate_inter_empty();
+
+    /* ============================ */
+    /* RNG helpers (hot path)        */
+    std::uniform_int_distribution<int>     dist_route;
+    std::uniform_int_distribution<int>     dist_i;
+    std::uniform_int_distribution<int>     dist_j;
+    std::uniform_int_distribution<int64_t> dist_pick;
+
+    /* ============================ */
+    /* Luby sequence helpers         */
+    static int luby_value_u64(uint64_t i) noexcept;
     [[nodiscard]] int next_luby_length();
-    void reset_luby(); // TODO: Do we need to reset the luby sequence?
 };
 
-#endif //LEADER_SEQUENTIAL_HPP
+#endif // LEADER_SEQUENTIAL_HPP
