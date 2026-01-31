@@ -170,13 +170,42 @@ void Follower::refine(Individual* ind) {
     export_individual(ind);
 }
 
-void Follower::run(Individual *ind) {
-    load_individual(ind);
+// Deprecated: Maybe can be used for debugging, to see the complete solution after follower run
+// void Follower::run(Individual *ind) {
+//     load_individual(ind);
+//
+//     for (int i = 0; i < num_routes; ++i) {
+//         run_for_single_route(i);
+//     }
+//     lower_cost = std::accumulate(lower_cost_per_route, lower_cost_per_route + num_routes, 0.0);
+//
+//     export_individual(ind);
+// }
+
+void Follower::run(Individual* ind) {
+    this->num_routes = ind->num_routes;
 
     for (int i = 0; i < num_routes; ++i) {
-        run_for_single_route(i);
+        const int length = ind->num_nodes_per_route[i];
+        if (length <= 2) {
+            lower_cost_per_route[i] = 0.0;
+            continue;
+        }
+
+        const int* route = ind->routes[i];
+
+        const double cost_SE = eval_simple_enum_cost(route, length);
+        if (cost_SE < 0) {
+            const double cost_RE = eval_remove_enum_cost(route, length);
+            lower_cost_per_route[i] = (cost_RE < 0) ? INFEASIBLE : cost_RE;
+        } else {
+            lower_cost_per_route[i] = cost_SE;
+        }
     }
-    lower_cost = std::accumulate(lower_cost_per_route, lower_cost_per_route + num_routes, 0.0);
+
+    lower_cost = std::accumulate(lower_cost_per_route,
+                                 lower_cost_per_route + num_routes,
+                                 0.0);
 
     export_individual(ind);
 }
@@ -192,6 +221,132 @@ void Follower::load_individual(const Individual* ind) {
 
 void Follower::export_individual(Individual* ind) const {
     ind->lower_cost = this->lower_cost;
+}
+
+double Follower::eval_simple_enum_cost(const int* route, const int length) const {
+    if (length <= 2) return 0.0;
+
+    prepare_temp_buffers(length);
+
+    // Copy route into temp buffer (length-sized, not node_cap)
+    std::memcpy(temp_route, route, sizeof(int) * length);
+
+    // accumulated distance
+    temp_accumulated_distance[0] = 0.0;
+    for (int i = 1; i < length; ++i) {
+        temp_accumulated_distance[i] =
+            temp_accumulated_distance[i - 1] + instance->get_distance(temp_route[i], temp_route[i - 1]);
+    }
+
+    const double total_distance = temp_accumulated_distance[length - 1];
+
+    if (total_distance <= preprocessor->max_cruise_distance_) {
+        return total_distance;
+    }
+
+    const int lower_bound = static_cast<int>(total_distance / preprocessor->max_cruise_distance_);
+    const int upper_bound = static_cast<int>(total_distance / preprocessor->max_cruise_distance_ + 1);
+
+    double final_cost = std::numeric_limits<double>::max();
+
+    for (int k = lower_bound; k <= upper_bound; ++k) {
+        recursive_charging_placement(
+            0, k,
+            temp_chosen_pos,
+            temp_best_chosen_pos,
+            final_cost,
+            k,
+            temp_route,
+            length,
+            temp_accumulated_distance
+        );
+
+        if (final_cost != std::numeric_limits<double>::max()) {
+            break;
+        }
+    }
+
+    return (final_cost != std::numeric_limits<double>::max()) ? final_cost : -1.0;
+}
+
+double Follower::eval_remove_enum_cost(const int* route, const int length) const {
+    if (length <= 2) return 0.0;
+
+    prepare_temp_buffers(length);
+    std::memcpy(temp_route, route, sizeof(int) * length);
+
+    temp_station_inserted.clear();
+
+    // Step 1: greedy insertion (same logic)
+    for (int i = 0; i < length - 1; ++i) {
+        double allowed_dis = preprocessor->max_cruise_distance_;
+        if (!temp_station_inserted.empty()) {
+            allowed_dis -= instance->get_distance(temp_station_inserted.back().station_id, temp_route[i]);
+        }
+
+        const int station = preprocessor->get_best_and_feasible_station(
+            temp_route[i], temp_route[i + 1], allowed_dis
+        );
+        if (station == -1) return -1.0;
+        temp_station_inserted.push_back({i, station});
+    }
+
+    // Step 2: remove redundant stations (same logic)
+    while (true) {
+        int best_idx = -1;
+        double max_saved = 0.0;
+
+        for (int k = 0; k < static_cast<int>(temp_station_inserted.size()); ++k) {
+            const int from_node = (k == 0) ? temp_route[0] : temp_station_inserted[k - 1].station_id;
+            const int to_node   = (k + 1 < static_cast<int>(temp_station_inserted.size()))
+                                    ? temp_station_inserted[k + 1].station_id
+                                    : temp_route[length - 1];
+
+            const int begin_idx = (k == 0) ? 0 : temp_station_inserted[k - 1].pos + 1;
+            const int end_idx   = (k + 1 < static_cast<int>(temp_station_inserted.size()))
+                                    ? temp_station_inserted[k + 1].pos
+                                    : length - 1;
+
+            double segment_dis = instance->get_distance(from_node, temp_route[begin_idx]);
+            for (int i = begin_idx; i < end_idx; ++i) {
+                segment_dis += instance->get_distance(temp_route[i], temp_route[i + 1]);
+            }
+            segment_dis += instance->get_distance(temp_route[end_idx], to_node);
+
+            if (segment_dis <= preprocessor->max_cruise_distance_) {
+                const int pos = temp_station_inserted[k].pos;
+                const int station = temp_station_inserted[k].station_id;
+
+                const double with_station =
+                    instance->get_distance(temp_route[pos], station) +
+                    instance->get_distance(station, temp_route[pos + 1]);
+                const double direct = instance->get_distance(temp_route[pos], temp_route[pos + 1]);
+
+                const double saved = with_station - direct;
+                if (saved > max_saved) {
+                    max_saved = saved;
+                    best_idx = k;
+                }
+            }
+        }
+
+        if (best_idx == -1) break;
+        temp_station_inserted.erase(temp_station_inserted.begin() + best_idx);
+    }
+
+    // Step 3: compute total cost without building repaired_route
+    double total_cost = 0.0;
+    for (int i = 0; i < length - 1; ++i) {
+        total_cost += instance->get_distance(temp_route[i], temp_route[i + 1]);
+    }
+
+    for (const auto& [pos, station_id] : temp_station_inserted) {
+        total_cost -= instance->get_distance(temp_route[pos], temp_route[pos + 1]);
+        total_cost += instance->get_distance(temp_route[pos], station_id) +
+                      instance->get_distance(station_id, temp_route[pos + 1]);
+    }
+
+    return total_cost;
 }
 
 double Follower::insert_station_by_simple_enum(int* repaired_route, int& repaired_length) const {
