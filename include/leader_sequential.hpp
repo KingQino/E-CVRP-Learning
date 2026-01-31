@@ -6,6 +6,29 @@
 // Sequential Heuristic Chain Sampling (SHCS), which sequentially applies multiple operators.
 // It is formed a comparison to the single-operator neighbourhood exploration (SONE) in leader_single.cpp
 
+/*
+ * Copy-on-Write Working Solution Design (LeaderSequential)
+ *
+ * In Sequential Heuristic Chain Sampling (SHCS), neighbourhood exploration
+ * often applies only one or two operators before being rejected by the
+ * acceptance criterion. Naively copying the whole solution at the beginning
+ * of each exploration step would therefore introduce significant and
+ * unnecessary memory overhead.
+ *
+ * To avoid this, LeaderSequential adopts a copy-on-write (CoW) strategy:
+ *
+ *   - The working solution (v_*) initially aliases the current solution
+ *     (Individual) at route level.
+ *   - A route is copied into a pre-allocated route pool only when it is
+ *     actually modified by an operator (ensure_writable).
+ *   - Untouched routes remain shared with the original solution without
+ *     copying.
+ *
+ * This design guarantees correctness while significantly reducing memory
+ * traffic in short chains, which are dominant in SHCS, and allows efficient
+ * route-level updates without full solution duplication.
+ */
+
 
 #ifndef LEADER_SEQUENTIAL_HPP
 #define LEADER_SEQUENTIAL_HPP
@@ -32,7 +55,9 @@ public:
     int max_chain_len = 1024;
 
 protected:
-    inline void ensure_writable(const int r) const {
+    // NOTE: must NOT be const.
+    // This function mutates working solution state (copy-on-write).
+    inline void ensure_writable(int r) {
         if (touched[r] == 0) {
             std::memcpy(pool_routes_[r], v_routes[r], sizeof(int) * node_cap);
             v_routes[r] = pool_routes_[r];
@@ -40,7 +65,8 @@ protected:
         }
     }
 
-    inline void ensure_empty_writable(const int r) const {
+    // NOTE: must NOT be const.
+    inline void ensure_empty_writable(int r) {
         assert(r >= 0 && r < route_cap);
 
         std::memset(pool_routes_[r], 0, sizeof(int) * node_cap);
@@ -52,7 +78,8 @@ protected:
 
     /* ============================ */
     /* Working solution (v_*) + pool */
-    int**    pool_routes_ = nullptr;  // pre-allocated route buffers (pool)
+    int*  pool_buf_ = nullptr;        // request a contiguous buffer for pool_routes_
+    int** pool_routes_ = nullptr;     // pre-allocated route buffers (pool)
     uint8_t* touched = nullptr;       // touched flags for routes in v_*
 
     int**  v_routes = nullptr;        // working solution pointers: each pointer to either routes[r] or temp_pool_routes[r]

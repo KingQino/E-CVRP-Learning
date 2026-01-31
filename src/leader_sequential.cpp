@@ -9,10 +9,11 @@ LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preproc
       op_selector(0, kNumOps - 1) {
 
     // Initialize temporary solution buffers
-    this->pool_routes_ = new int *[route_cap];
-    for (int i = 0; i < route_cap; ++i) {
-        this->pool_routes_[i] = new int[node_cap];
-        memset(this->pool_routes_[i], 0, sizeof(int) * node_cap);
+    pool_routes_ = new int*[route_cap];
+    pool_buf_    = new int[route_cap * node_cap];
+    for (int r = 0; r < route_cap; ++r) {
+        pool_routes_[r] = pool_buf_ + r * node_cap;
+        std::memset(pool_routes_[r], 0, sizeof(int) * node_cap);
     }
 
     this->v_routes = new int*[route_cap];
@@ -39,10 +40,9 @@ LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preproc
 }
 
 LeaderSequential::~LeaderSequential() noexcept {
-    for (int i = 0; i < route_cap; ++i) {
-        delete[] this->pool_routes_[i];
-    }
-    delete[] this->pool_routes_;
+    delete[] pool_buf_;
+    delete[] pool_routes_;
+
     delete[] this->v_routes;
     delete[] this->touched;
     delete[] this->v_num_nodes_per_route;
