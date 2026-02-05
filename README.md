@@ -2,7 +2,8 @@
 
 - This project contains a specific algorithm implementation for solving Electric Capacitated Vehicle Routing Problem (E-CVRP).
 
-- Our algorithm b-LAHC is evaluated on a widely used benchmark suite developed for the IEEE WCCI-2020 Competition on Evolutionary Computation for the EVRP. [Link](https://mavrovouniotis.github.io/EVRPcompetition2020/)
+- **b-LAHC** is evaluated on a widely used benchmark suite developed for the **IEEE WCCI-2020 Competition on Evolutionary Computation for the Electric Vehicle Routing Problem (EVRP)**.
+   In total, **41 benchmark instances** are considered, including **17 original WCCI-2020 EVRP instances** [@mavrovouniotis2020techreport] and **24 additional instances from the extended benchmark suite** [@mavrovouniotis2020benchmark].
 
 - Paper:
 
@@ -15,7 +16,8 @@
   3. [Algorithms](#Algorithms)
   4. [Experiments](#Experiments)
   5. [Script](#Script)
-  6. [Licence](#Licence)
+  6. [References](#References)
+  7. [Licence](#Licence)
 
 
 
@@ -39,11 +41,12 @@
 3. Run
 
    ```shell
-   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -his_len 5723 -max_attempts 60 -low_margin 1.01 -noise_lb 0.95 -noise_ub 1.05
+   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -neigh
+   0 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -max_chain_len 1024
    ```
-
+   
    Parameters Instruction
-
+   
    ```c++
    /* ===============================================================================*/
    Usage: ./Run [options]
@@ -55,16 +58,18 @@
      -mth [0|1]             : Enable multi-threading (default: 1)
      -exp [0|1]             : Activate experimental mode (default: 0)
      -seed [int]            : Random seed (default: 0)
-     -his_len [int]         : LAHC history length (default: 5000)
-     -max_attempts [int]    : max attempts (default: 25)
-     -low_margin [double]   : margin is the best upper cost for lower optimisation, >= 1.0 (default: 1.10)
+     -neigh [0|1]           : Neighbourhood exploration type: 0-Single, 1-Sequential (default: 0)
+     -his_len [int]         : LAHC history length (default: 5723)
+     -max_attempts [int]    : max attempts (default: 60)
+     -low_margin [double]   : margin is the best upper cost for lower optimisation, >= 1.0 (default: 1.05)
      -noise_lb [double]     : lower bound of noise range for history list value (default: 0.95)
      -noise_ub [double]     : upper bound of noise range for history list value (default: 1.05)
+     -max_chain_len [int]   : LAHC maximum chain length for Luby sequence in SHCS (default: 1024)
    /* ===============================================================================*/
    ```
-
+   
    Instance names `-ins`
-
+   
    ```
    E-n22-k4.evrp
    E-n23-k3.evrp
@@ -101,6 +106,8 @@
   - `Initializer`: Solution initialisation methods, split method for splitting the chromosome into multiple routes
 
   - `Leader`: Optimizes **route structures**, ensuring **vehicle capacity feasibility** but **ignores charging decisions**
+    - `LeaderSingle`: Single-operator neighbourhood exploration
+    - `LeaderSequential`: Sequential Heuristic Chain Sampling (SHCS)
   - `Follower`: Makes **charging decisions**, ensuring **route feasibility for electric vehicles** while maintaining the given path.
 - Heuristic Algorithm Layer
 
@@ -157,7 +164,7 @@
 
 | Methods  | Stop Criteria | Language/Tool | Code Available |
 | -------- | ------------- | ------------- | -------------- |
-| MILP     | Max Evals     | Gurobi        | --             |
+| MILP     | Max Evals     | Gurobi        | No             |
 | VNS      | Max Evals     | C++           | Yes            |
 | SA       | Max Evals     | C++           | No             |
 | GA       | Max Evals     | C++           | Yes            |
@@ -193,13 +200,12 @@
 
 - Experimental data including:
 
-  - Coefficient
-
-  - Comparison with state-of-the-art algorithms
-
-  - Ablation study on key components
-
-  - Sensitivity Analysis of Hyperparameters
+  - Correlation vs. Misalignment: Validating ϕ(x) as a Surrogate Objective
+- Comparison with state-of-the-art algorithms (max-evals, max-time)
+  
+- Ablation study on key components
+  
+- Sensitivity Analysis of Hyperparameters
 
 
 
@@ -343,6 +349,30 @@
   ```
 
   
+
+## References
+
+```tex
+@techreport{mavrovouniotis2020techreport,
+title       = {Benchmark set for the IEEE WCCI-2020 competition on evolutionary computation for the electric vehicle routing problem},
+author      = {Mavrovouniotis, M. and Menelaou, C. and Timotheou, S. and Panayiotou, C. and Ellinas, G. and Polycarpou, M.},
+year        = {2020},
+institution = {KIOS CoE, University of Cyprus},
+note        = {Technical Report},
+url         = {https://mavrovouniotis.github.io/EVRPcompetition2020/}
+}
+
+
+@inproceedings{mavrovouniotis2020benchmark,
+title     = {A benchmark test suite for the electric capacitated vehicle routing problem},
+author    = {Mavrovouniotis, Michalis and Menelaou, Charalambos and Timotheou, Stelios and Ellinas, Georgios and Panayiotou, Christos and Polycarpou, Marios},
+booktitle = {Proceedings of the IEEE Congress on Evolutionary Computation (CEC)},
+year      = {2020},
+pages     = {1--8}
+}
+```
+
+
 
 ## Licence
 

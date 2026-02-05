@@ -14,7 +14,6 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     history_length = static_cast<long>(preprocessor->params.history_length);
     num_successful_moves_per_history = 0.;
     ratio_successful_moves = 1.0;
-    low_opt_trigger_threshold = preprocessor->params.low_opt_trigger_threshold;
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
     history_list = vector<double>(history_length);
     current = nullptr;
@@ -24,7 +23,13 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     restart_idx = 0;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    leader = new LeaderLahc(random_engine, instance, preprocessor);
+    if (preprocessor->params.neigh_explore_type == 0) {
+        // Single operator neighbourhood exploration
+        leader = new LeaderSingle(random_engine, instance, preprocessor);
+    } else {
+        // Sequential Heuristic Chain Sampling (SHCS) neighbourhood exploration
+        leader = new LeaderSequential(random_engine, instance, preprocessor);
+    }
     follower = new Follower(instance, preprocessor);
 }
 
@@ -44,7 +49,7 @@ void Lahc::initialize_heuristic() {
     routes.clear();
     routes.shrink_to_fit();
 
-    leader->fully_greedy_local_optimum(current);
+    leader->greedy_descent(current);
     for (int i =0; i < history_length; i++) {
         history_list[i] = current->upper_cost * history_noise(random_engine);
     }
@@ -66,7 +71,7 @@ void Lahc::run_heuristic() {
 
     do {
 
-        const double current_cost = leader->upper_cost;
+        const double current_cost = current->upper_cost;
 
         const auto v = iter % history_length;
         const double history_cost = history_list[v];
@@ -80,12 +85,9 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        const bool has_moved = leader->random_walk(history_cost);
-        if (has_moved) {
-            leader->export_individual(current);
-            num_successful_moves_per_history++;
-        }
-        double candidate_cost = leader->upper_cost;
+        const bool has_moved = leader->neighbourhood_explore(current, history_cost);
+        if (has_moved) num_successful_moves_per_history++;
+        double candidate_cost = current->upper_cost;
         best_upper_cost = std::min(best_upper_cost, candidate_cost);
 
         // idle judgement and counting

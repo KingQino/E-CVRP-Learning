@@ -54,14 +54,16 @@ public:
     Follower(Case* instance, Preprocessor* preprocessor);
     ~Follower();
 
-    void clean();                                    // clean the follower data structures
     void run_for_single_route(int route_idx) const;  // run the follower decision for the given single route
     void load_individual(const Individual* ind);     // load the individual to the follower
     void export_individual(Individual* ind) const;   // export the individual from the follower, i.e., update lower_cost
     void run(Individual* ind);                       // run the follower decision for the given complete solution
-    void run(const PartialSolution* partial_sol);          // run the follower decision for the given partial solution
-    void refine(Individual* ind);                    // refine the final solution by enumerate all possible charging visits
+    void run(const PartialSolution* partial_sol);    // run the follower decision for the given partial solution
+    void refine(Individual* ind);                    // refine the final solution by enumerating all possible charging visits
 
+    // Evaluate-only (do NOT write stations into the given route)
+    double eval_simple_enum_cost(const int* route, int length) const;
+    double eval_remove_enum_cost(const int* route, int length) const;
 
     double insert_station_by_simple_enum(int* repaired_route, int& repaired_length) const;
     double insert_station_by_remove_enum(int* repaired_route, int& repaired_length) const;
