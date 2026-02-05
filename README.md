@@ -352,24 +352,25 @@
 
 ## References
 
-> @techreport{mavrovouniotis2020techreport,
->   title       = {Benchmark set for the IEEE WCCI-2020 competition on evolutionary computation for the electric vehicle routing problem},
->   author      = {Mavrovouniotis, M. and Menelaou, C. and Timotheou, S. and Panayiotou, C. and Ellinas, G. and Polycarpou, M.},
->   year        = {2020},
->   institution = {KIOS CoE, University of Cyprus},
->   note        = {Technical Report},
->   url         = {https://mavrovouniotis.github.io/EVRPcompetition2020/}
-> }
->
-> 
->
-> @inproceedings{mavrovouniotis2020benchmark,
->   title     = {A benchmark test suite for the electric capacitated vehicle routing problem},
->   author    = {Mavrovouniotis, Michalis and Menelaou, Charalambos and Timotheou, Stelios and Ellinas, Georgios and Panayiotou, Christos and Polycarpou, Marios},
->   booktitle = {Proceedings of the IEEE Congress on Evolutionary Computation (CEC)},
->   year      = {2020},
->   pages     = {1--8}
-> }
+```tex
+@techreport{mavrovouniotis2020techreport,
+title       = {Benchmark set for the IEEE WCCI-2020 competition on evolutionary computation for the electric vehicle routing problem},
+author      = {Mavrovouniotis, M. and Menelaou, C. and Timotheou, S. and Panayiotou, C. and Ellinas, G. and Polycarpou, M.},
+year        = {2020},
+institution = {KIOS CoE, University of Cyprus},
+note        = {Technical Report},
+url         = {https://mavrovouniotis.github.io/EVRPcompetition2020/}
+}
+
+
+@inproceedings{mavrovouniotis2020benchmark,
+title     = {A benchmark test suite for the electric capacitated vehicle routing problem},
+author    = {Mavrovouniotis, Michalis and Menelaou, Charalambos and Timotheou, Stelios and Ellinas, Georgios and Panayiotou, Christos and Polycarpou, Marios},
+booktitle = {Proceedings of the IEEE Congress on Evolutionary Computation (CEC)},
+year      = {2020},
+pages     = {1--8}
+}
+```
 
 
 
