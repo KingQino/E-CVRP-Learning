@@ -3,14 +3,14 @@
 - This project contains a specific algorithm implementation for solving Electric Capacitated Vehicle Routing Problem (E-CVRP).
 
 - **b-LAHC** is evaluated on a widely used benchmark suite developed for the **IEEE WCCI-2020 Competition on Evolutionary Computation for the Electric Vehicle Routing Problem (EVRP)**.
-   In total, **41 benchmark instances** are considered, including **17 original WCCI-2020 EVRP instances** [@mavrovouniotis2020techreport] and **24 additional instances from the extended benchmark suite** [@mavrovouniotis2020benchmark].
+  In total, **41 benchmark instances** are considered, including **17 original WCCI-2020 EVRP instances** [@mavrovouniotis2020techreport] and **24 additional instances from the extended benchmark suite** [@mavrovouniotis2020benchmark].
 
 - Paper:
 
   > Our paper.
 
 - **Table of Contents**
-  
+
   1. [Usage](#Usage)
   2. [Architecture](#Architecture)
   3. [Algorithms](#Algorithms)
@@ -25,10 +25,10 @@
 
 1. Requirement
 
-   - Compiler: GCC ≥ 7 or Clang ≥ 5 (C++17 support required)
-   - Build tool: CMake ≥ 3.15
-   - Dependency: OpenMP (for multithreading)
-   - Optional: GoogleTest (for Debug mode testing)
+  - Compiler: GCC ≥ 7 or Clang ≥ 5 (C++17 support required)
+  - Build tool: CMake ≥ 3.15
+  - Dependency: OpenMP (for multithreading)
+  - Optional: GoogleTest (for Debug mode testing)
 
 2. Compile
 
@@ -41,12 +41,11 @@
 3. Run
 
    ```shell
-   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -neigh
-   0 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -max_chain_len 1024
+   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -neigh 0 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -max_chain_len 1024
    ```
-   
+
    Parameters Instruction
-   
+
    ```c++
    /* ===============================================================================*/
    Usage: ./Run [options]
@@ -67,9 +66,9 @@
      -max_chain_len [int]   : LAHC maximum chain length for Luby sequence in SHCS (default: 1024)
    /* ===============================================================================*/
    ```
-   
+
    Instance names `-ins`
-   
+
    ```
    E-n22-k4.evrp
    E-n23-k3.evrp
@@ -111,7 +110,7 @@
   - `Follower`: Makes **charging decisions**, ensuring **route feasibility for electric vehicles** while maintaining the given path.
 - Heuristic Algorithm Layer
 
-  - `HeuristicInterface`: Abstract class defining the structure for **heuristic algorithms**, it holds the unified __stop critria__ for the algorithms. 
+  - `HeuristicInterface`: Abstract class defining the structure for **heuristic algorithms**, it holds the unified __stop critria__ for the algorithms.
   - `Lahc`: Bilevel late acceptance hill climbing
 - Statistical Analysis Layer
 
@@ -130,7 +129,7 @@
   > - `Leader` => using function `load_solution` and `export_solution`, and all upper-level optimisation are compeleted in the `leader`
   >
   > - `Follower` => using function `load_solution` and `export_solution`, and all upper-level optimisation are compeleted in the `follower`
-  >   - lower_cost
+      >   - lower_cost
 
 - how to make moves (<u>upper-level optimisation</u>) and update the current solution?
 
@@ -140,7 +139,7 @@
 - how to make the <u>lower-level optimisation</u>?
 
   - In `Follower`, load `solution`/`Individual` to its data structure, then optimising. In the end, the updated cost is exported to the `Individual`.
-  - To output the final result, we just need to make the lower-level optimisation to the `Solution` upper-level solution again, and then we can get the exactly same solution. 
+  - To output the final result, we just need to make the lower-level optimisation to the `Solution` upper-level solution again, and then we can get the exactly same solution.
 
 
 
@@ -148,16 +147,16 @@
 
 ### Stop Criteria
 
-- Max Evals (suggested in the IEEE WCCI 2020 benchmark): 
-  
+- Max Evals (suggested in the IEEE WCCI 2020 benchmark):
+
   ​								![Max Evals](https://latex.codecogs.com/svg.image?\text{Max%20Evals}%20=%2025{,}000%20\times%20pz)
-  
+
   where _pz_ is the number of depot, customers and charging stations. Each complete evaluation has a time complexity of O(n<sup>2</sup>). Notably, each access to an arc weight _d<sub>ij</sub>_ consumes a fraction _1/pz_ of the budget, meaning that every neighbourhood move contributes to the overall evaluation count.
 
 - Max Time (introduced by Ya-Hui et al.):
-  
+
   ​								![Max Time Formula](https://latex.codecogs.com/svg.image?\text{Max%20Time}%20=%20v%20\cdot%20\frac{|V_c|%20+%20|V_f|}{100}%20\quad%20\text{(hours)})
-  
+
   where the parameter _v_ is set to 1, 2, and 3 for instance groups E22–E101, X143–X916, and X1001 respectively.
 
 ### Overview of Methods on the WCCI-2020 EVRP Benchmark
@@ -190,7 +189,7 @@
 
 ## Experiments
 
-> All experimental data generated in this study are publicly available via the [Globus link](https://app.globus.org/file-manager?origin_id=8581615c-a264-4327-a9d7-28b8c027f005&origin_path=%2F). 
+> All experimental data generated in this study are publicly available via the [Globus link](https://app.globus.org/file-manager?origin_id=8581615c-a264-4327-a9d7-28b8c027f005&origin_path=%2F).
 >
 > Globus is a widely adopted research data management platform that enables high-speed, reliable, and secure file transfers. Users affiliated with most universities and research institutions in the **United States**, **United Kingdom**, and **Europe** can typically log in directly using their institutional credentials via **single sign-on (SSO)**.
 >
@@ -201,11 +200,9 @@
 - Experimental data including:
 
   - Correlation vs. Misalignment: Validating ϕ(x) as a Surrogate Objective
-- Comparison with state-of-the-art algorithms (max-evals, max-time)
-  
-- Ablation study on key components
-  
-- Sensitivity Analysis of Hyperparameters
+  - Comparison with state-of-the-art algorithms (max-evals, max-time)
+  - Ablation study on key components
+  - Sensitivity Analysis of Hyperparameters
 
 
 
@@ -275,8 +272,8 @@
   
   echo "All instances processed."
   ```
-  
-- Experiemental results collection - `./stats/[Algorithm]/objective.sh`
+
+- Experimental results collection - `./stats/[Algorithm]/objective.sh`
 
   ```sh
   #!/bin/bash
@@ -348,7 +345,7 @@
   rm -f "$output_file"
   ```
 
-  
+
 
 ## References
 
