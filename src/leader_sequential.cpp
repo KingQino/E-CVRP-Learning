@@ -59,10 +59,17 @@ bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &hist
         const int op = op_selector(random_engine);
         const bool has_moved = (this->*ops[op])();
 
-        if (has_moved && (v_upper_cost < history_val || v_upper_cost < upper_cost) ) {
+        if (has_moved && v_upper_cost < upper_cost ) {
             is_successful = true;
             break;
         }
+        // 记录解链中最好的解，这个最好的解如果满足late acceptance则接受这个解，并返回更新individual的操作，需要更改一些COW的方式。
+        // 同时我们需要在这个类里维护一个目前最好已经上层解cost的变量，每次链中有解被接受时更新这个变量。这样在链中我们就可以比较当前解和这个变量来决定是否接受当前解。
+
+        // if (has_moved && (v_upper_cost < history_val || v_upper_cost < upper_cost) ) {
+        //     is_successful = true;
+        //     break;
+        // }
     }
 
     if (is_successful) {

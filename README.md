@@ -349,7 +349,7 @@
 
 ## References
 
-```tex
+```bibtex
 @techreport{mavrovouniotis2020techreport,
 title       = {Benchmark set for the IEEE WCCI-2020 competition on evolutionary computation for the electric vehicle routing problem},
 author      = {Mavrovouniotis, M. and Menelaou, C. and Timotheou, S. and Panayiotou, C. and Ellinas, G. and Polycarpou, M.},
