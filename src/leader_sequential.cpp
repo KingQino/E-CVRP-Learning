@@ -56,13 +56,26 @@ bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &hist
 
     bool is_successful = false;
     for (int step = 0; step < chain_length; ++step) {
+        // random selection
         const int op = op_selector(random_engine);
+        // TODO learned selection (HMM, Bigram)
+        // const int op = op_select_best_possible(prev_op);
+
         const bool has_moved = (this->*ops[op])();
 
-        if (has_moved && v_upper_cost < upper_cost ) {
+        if (has_moved && v_upper_cost <= upper_cost ) { // either global best or equal
             is_successful = true;
-            break;
+            if (v_upper_cost < upper_cost) {
+                // found global best, break the sequence
+                break;
+                // TODO before break:
+                // - reset Luby
+            }
         }
+
+        // TODO learning
+        // prev_op = op;
+
         // 记录解链中最好的解，这个最好的解如果满足late acceptance则接受这个解，并返回更新individual的操作，需要更改一些COW的方式。
         // 同时我们需要在这个类里维护一个目前最好已经上层解cost的变量，每次链中有解被接受时更新这个变量。这样在链中我们就可以比较当前解和这个变量来决定是否接受当前解。
 
@@ -70,6 +83,11 @@ bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &hist
         //     is_successful = true;
         //     break;
         // }
+    }
+
+    // check history value to accept the final solution from Luby
+    if (!is_successful && v_upper_cost <= history_val) { // not sure if it is 'less than or equal to'?
+        is_successful = true;
     }
 
     if (is_successful) {
