@@ -647,3 +647,7 @@ int LeaderSequential::next_luby_length() {
     ++luby_iter;
     return std::min(v, max_chain_len);
 }
+
+void LeaderSequential::reset_luby() noexcept {
+    luby_iter = 1;  // luby_value_u64() expects 1-based index
+}

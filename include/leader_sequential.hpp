@@ -146,6 +146,7 @@ protected:
     /* Luby sequence helpers         */
     static int luby_value_u64(uint64_t i) noexcept;
     [[nodiscard]] int next_luby_length();
+    void reset_luby() noexcept;
 };
 
 #endif // LEADER_SEQUENTIAL_HPP
