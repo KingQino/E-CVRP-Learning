@@ -22,6 +22,7 @@ struct Parameters {
     int stop_criteria;          // Stopping criteria (e.g., max evaluations used)
     bool enable_multithreading; // Enable multi-threading
     bool activate_exp_mode;     // Activate experimental mode (default: false)
+    bool enable_final_refinement; // Enable final follower refinement (default: true)
     int seed;                   // Random seed
     int neigh_explore_type;     // Neighbourhood exploration type: 0-Single operator, 1-Sequential Heuristic Chain Sampling (SHCS)
 
@@ -41,6 +42,7 @@ struct Parameters {
             stop_criteria(0),
             enable_multithreading(false),
             activate_exp_mode(false),
+            enable_final_refinement(true),
             seed(0),
             neigh_explore_type(0) {
 

@@ -54,6 +54,7 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.stop_criteria = get_int("stp", params.stop_criteria);
         params.enable_multithreading = get_bool("mth", params.enable_multithreading);
         params.activate_exp_mode = get_bool("exp", params.activate_exp_mode);
+        params.enable_final_refinement = get_bool("refine", params.enable_final_refinement);
         params.seed = get_int("seed", params.seed);
         params.neigh_explore_type = get_int("neigh", params.neigh_explore_type);
         params.history_length = get_int("his_len", params.history_length);
@@ -83,6 +84,7 @@ void CommandLine::display_help() {
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
               << "  -mth [0|1]                   : Enable multi-threading (default: 1)\n"
               << "  -exp [0|1]                   : Activate experimental mode (default: 0)\n"
+              << "  -refine [0|1]                : Enable final follower refinement (default: 1)\n"
               << "  -seed [int]                  : Random seed (default: 0)\n"
               << "  -neigh [0|1]                 : Neighbourhood exploration type: 0-Single, 1-Sequential (default: 0)\n"
               << "  -his_len [int]               : LAHC history length (default: 5723)\n"

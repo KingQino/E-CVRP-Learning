@@ -60,6 +60,7 @@ public:
     void run(Individual* ind);                       // run the follower decision for the given complete solution
     void run(const PartialSolution* partial_sol);    // run the follower decision for the given partial solution
     void refine(Individual* ind);                    // refine the final solution by enumerating all possible charging visits
+    void run_with_variables(Individual* ind);        // run the follower decision with intermediate variables (e.g., lower_routes)
 
     // Evaluate-only (do NOT write stations into the given route)
     double eval_simple_enum_cost(const int* route, int length) const;

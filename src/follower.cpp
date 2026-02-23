@@ -170,17 +170,20 @@ void Follower::refine(Individual* ind) {
     export_individual(ind);
 }
 
-// Deprecated: Maybe can be used for debugging, to see the complete solution after follower run
-// void Follower::run(Individual *ind) {
-//     load_individual(ind);
-//
-//     for (int i = 0; i < num_routes; ++i) {
-//         run_for_single_route(i);
-//     }
-//     lower_cost = std::accumulate(lower_cost_per_route, lower_cost_per_route + num_routes, 0.0);
-//
-//     export_individual(ind);
-// }
+// The `run_with_variables` method is theoretically equivalent to `run`, but the latter
+// doesn't require the follower to maintain intermediate variables (e.g., lower_routes) and thus
+// is more memory efficient. However, the `run_with_variables` method can directly keep all the variables
+// for logging output.
+void Follower::run_with_variables(Individual *ind) {
+    load_individual(ind);
+
+    for (int i = 0; i < num_routes; ++i) {
+        run_for_single_route(i);
+    }
+    lower_cost = std::accumulate(lower_cost_per_route, lower_cost_per_route + num_routes, 0.0);
+
+    export_individual(ind);
+}
 
 void Follower::run(Individual* ind) {
     this->num_routes = ind->num_routes;

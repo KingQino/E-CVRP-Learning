@@ -145,8 +145,12 @@ double Lahc::run() {
             break;
     }
 
-    // The refinement step is not necessary
-    follower->refine(global_best.get());
+    // Optional final exact refinement for the best upper-level solution
+    if (preprocessor->params.enable_final_refinement) {
+        follower->refine(global_best.get());
+    } else {
+        follower->run_with_variables(global_best.get());
+    }
 
     if (enable_logging) {
         flush_row_into_evol_log();
@@ -221,4 +225,3 @@ void Lahc::save_log_for_solution() {
     }
     log_solution.close();
 }
-
