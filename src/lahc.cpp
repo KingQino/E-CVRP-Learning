@@ -77,11 +77,15 @@ void Lahc::run_heuristic() {
         const double history_cost = history_list[v];
 
         if (v == 0L) {
-            history_list_metrics = calculate_statistical_indicators(history_list);
+            if (enable_logging) {
+                history_list_metrics = calculate_statistical_indicators(history_list);
+            }
 
             ratio_successful_moves = num_successful_moves_per_history / static_cast<double>(history_length);
 
-            flush_row_into_evol_log();
+            if (enable_logging) {
+                flush_row_into_evol_log();
+            }
             num_successful_moves_per_history = 0.;
         }
 
