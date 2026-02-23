@@ -68,6 +68,7 @@ void Lahc::initialize_heuristic() {
 
 void Lahc::run_heuristic() {
     bool within_budget;
+    const bool need_iteration_duration = (stop_criteria == 1) || enable_logging;
 
     do {
 
@@ -100,7 +101,9 @@ void Lahc::run_heuristic() {
         history_list[v] = std::min(candidate_cost, history_cost);
 
         iter++;
-        duration = std::chrono::high_resolution_clock::now() - start;
+        if (need_iteration_duration) {
+            duration = std::chrono::high_resolution_clock::now() - start;
+        }
 
         if (has_moved && candidate_cost < best_upper_cost * low_opt_trigger_margin) {
             follower->run(current);
