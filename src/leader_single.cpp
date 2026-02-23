@@ -416,6 +416,8 @@ bool LeaderSingle::two_opt_inter_head_to_head(int *route1, int *route2, int &len
 
 bool LeaderSingle::two_opt_inter_head_to_tail(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
+    if (length1 < 3 || length2 < 3) return false;
+
     bool has_moved = false;
 
     dist_i.param(Param(0, length1 - 2));
@@ -427,15 +429,15 @@ bool LeaderSingle::two_opt_inter_head_to_tail(int *route1, int *route2, int &len
 
     int partial_dem_r2 = 0;
     for (int n2 = 0; n2 < length2 - 1; ++n2) {
-        if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue; // the same as the current situation, just skip it.
+        if ((n1 == 0 && n2 == 0) || (n1 == length1 - 2 && n2 == length2 - 2)) continue;
         partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
 
-        if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ || loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) continue;
+        if (partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_ || partial_dem_r2 + loading1 - partial_dem_r1 > instance->max_vehicle_capa_) continue;
 
         const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
                                      instance->get_distance(route2[n2], route2[n2 + 1]);
-        const double modified_cost = instance->get_distance(route1[n1], route2[n2]) +
-                                     instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
+        const double modified_cost = instance->get_distance(route1[n1], route2[n2 + 1]) +
+                                     instance->get_distance(route2[n2], route1[n1 + 1]);
 
         const double change = modified_cost - original_cost;
 
@@ -444,21 +446,17 @@ bool LeaderSingle::two_opt_inter_head_to_tail(int *route1, int *route2, int &len
             upper_cost += change;
             memcpy(temp_r1, route1, sizeof(int) * node_cap);
             int counter1 = n1 + 1;
-            for (int i = n2; i >= 0; i--) {
+            for (int i = n2 + 1; i < length2; i++) {
                 route1[counter1++] = route2[i];
             }
-            int counter2 = 0;
-            for (int i = length1 - 1; i >= n1 + 1; i--) {
-                temp_r2[counter2++] = temp_r1[i];
+            int counter2 = n2 + 1;
+            for (int i = n1 + 1; i < length1; i++) {
+                route2[counter2++] = temp_r1[i];
             }
-            for (int i = n2 + 1; i < length2; i++) {
-                temp_r2[counter2++] = route2[i];
-            }
-            memcpy(route2, temp_r2, sizeof(int) * node_cap);
             length1 = counter1;
             length2 = counter2;
-            const int new_dem_sum_1 = partial_dem_r1 + partial_dem_r2;
-            const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - partial_dem_r2;
+            const int new_dem_sum_1 = partial_dem_r1 + loading2 - partial_dem_r2;
+            const int new_dem_sum_2 = partial_dem_r2 + loading1 - partial_dem_r1;
             loading1 = new_dem_sum_1;
             loading2 = new_dem_sum_2;
 
