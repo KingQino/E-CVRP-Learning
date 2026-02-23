@@ -176,22 +176,6 @@ double Case::euclidean_distance(const int i, const int j) const {
                 pow(positions_[i].second - positions_[j].second, 2));
 }
 
-int Case::get_customer_demand_(const int customer) const {
-    return demand_[customer];
-}
-
-double Case::get_distance(const int from, const int to) {
-    //adds partial evaluation to the overall fitness evaluation count
-    //It can be used when local search is used and a whole evaluation is not necessary
-    evals_ += eval_increment_;
-
-    return distances_[from][to];
-}
-
-double Case::get_evals() const {
-    return evals_;
-}
-
 double Case::calculate_total_dist(const vector<vector<int>>& chromR) const {
     double tour_length = 0.0;
 

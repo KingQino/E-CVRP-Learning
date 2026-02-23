@@ -31,17 +31,22 @@ public:
     ~Case();
     void read_problem(const std::filesystem::path& file_path);                          // reads .evrp file
     static double **generate_2D_matrix_double(int n, int m);                            // generate a 2D matrix of double
-    [[nodiscard]] int get_customer_demand_(int customer) const;				            // returns the customer demand
     [[nodiscard]] bool is_charging_station(int node) const;					            // returns true if node is a charging station
     [[nodiscard]] double euclidean_distance(int i, int j) const;                        // calculate the Euclidean distance between two nodes
-    [[nodiscard]] double get_distance(int from, int to);				                // returns the distance
-    [[nodiscard]] double get_evals() const;									            // returns the number of evaluations
     [[nodiscard]] double calculate_total_dist(const vector<vector<int>>& chromR) const; // return the total distance of the upper solution
     [[nodiscard]] double calculate_total_dist_follower(int** routes, int num_routes, const int* num_nodes_per_route) const;
     [[nodiscard]] int calculate_demand_sum(const vector<int>& route) const;             // return the demand sum of the given route.
     [[nodiscard]] double compute_total_distance(const vector<vector<int>>& routes);     // return the total distance of the given routes
     [[nodiscard]] double compute_total_distance(const vector<int>& route) const;        // return the total distance of the given route
     [[nodiscard]] vector<int> compute_demand_sum_per_route(const vector<vector<int>>& routes) const;
+    [[nodiscard]] inline int get_customer_demand_(const int customer) const { return demand_[customer]; } // returns the customer demand
+    [[nodiscard]] inline double get_evals() const { return evals_; }		// returns the number of evaluations
+    [[nodiscard]] inline double get_distance(const int from, const int to) {			// returns the distance
+        // adds partial evaluation to the overall fitness evaluation count
+        // It can be used when local search is used and a whole evaluation is not necessary
+        evals_ += eval_increment_;
+        return distances_[from][to];
+    }
 
 
     string file_name_;
