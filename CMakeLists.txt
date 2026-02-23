@@ -20,6 +20,17 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 
 # Find OpenMP
+if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "AppleClang")
+    set(OpenMP_ROOT "/opt/homebrew/opt/libomp")
+    set(OpenMP_C_FLAGS "-Xpreprocessor -fopenmp")
+    set(OpenMP_C_LIB_NAMES "omp")
+    set(OpenMP_CXX_FLAGS "-Xpreprocessor -fopenmp")
+    set(OpenMP_CXX_LIB_NAMES "omp")
+    set(OpenMP_omp_LIBRARY "${OpenMP_ROOT}/lib/libomp.dylib")
+    set(OpenMP_CXX_INCLUDE_DIR "/opt/homebrew/opt/libomp/include")
+    set(OpenMP_C_INCLUDE_DIR  "/opt/homebrew/opt/libomp/include")
+endif()
+
 find_package(OpenMP REQUIRED)
 
 # Source dependencies (optional extension point)
@@ -53,6 +64,9 @@ set(DEPENDENCIES
 # Main executable
 add_executable(Run main.cpp ${DEPENDENCIES})
 target_include_directories(Run PRIVATE include external/include)
+if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+    target_include_directories(Run PRIVATE /opt/homebrew/opt/libomp/include)
+endif()
 
 # Link OpenMP
 if(OpenMP_CXX_FOUND)
