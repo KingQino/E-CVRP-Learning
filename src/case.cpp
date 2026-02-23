@@ -151,8 +151,11 @@ void Case::read_problem(const std::filesystem::path& file_path) {
     // === 5. initialise distance matrix  ===
     this->distances_ = generate_2D_matrix_double(problem_size_, problem_size_);
     for (int i = 0; i < problem_size_; ++i) {
-        for (int j = 0; j < problem_size_; ++j) {
-            distances_[i][j] = euclidean_distance(i, j);
+        distances_[i][i] = 0.0;
+        for (int j = i + 1; j < problem_size_; ++j) {
+            const double d = euclidean_distance(i, j);
+            distances_[i][j] = d;
+            distances_[j][i] = d;
         }
     }
 }
@@ -172,8 +175,9 @@ double **Case::generate_2D_matrix_double(const int n, const int m) {
 }
 
 double Case::euclidean_distance(const int i, const int j) const {
-    return sqrt(pow(positions_[i].first - positions_[j].first, 2) +
-                pow(positions_[i].second - positions_[j].second, 2));
+    const double dx = positions_[i].first - positions_[j].first;
+    const double dy = positions_[i].second - positions_[j].second;
+    return std::sqrt(dx * dx + dy * dy);
 }
 
 double Case::calculate_total_dist(const vector<vector<int>>& chromR) const {
