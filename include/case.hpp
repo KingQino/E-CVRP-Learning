@@ -60,6 +60,7 @@ public:
     double optimum_{};                      // known optimum value of the problem, if available
     double** distances_{};                  // distance matrix
     double evals_{};                        // number of evaluations used
+    double eval_increment_{};               // cached increment for get_distance() eval accounting
     vector<int> demand_;                    // size = num_customer_ + 1
     vector<pair<double, double>> positions_;// coordinates of the nodes
 

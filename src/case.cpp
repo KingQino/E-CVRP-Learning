@@ -124,7 +124,8 @@ void Case::read_problem(const std::filesystem::path& file_path) {
     }
 
     // === 4. POSITIONS_: depot + customer + stations ===
-    this->problem_size_ = static_cast<int>(demand_.size()) + num_station_;
+    this->problem_size_ = num_depot_ + num_customer_ + num_station_;
+    this->eval_increment_ = (this->problem_size_ > 0) ? 1.0 / static_cast<double>(this->problem_size_) : 0.0;
     positions_.resize(problem_size_, {0, 0});
 
     // Go back to read NODE_COORD_SECTION
@@ -161,7 +162,7 @@ double **Case::generate_2D_matrix_double(const int n, const int m) {
     for (int i = 0; i < n; i++) {
         matrix[i] = new double[m];
     }
-    //initialise the 2-d array
+    //initialize the 2-d array
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < m; j++) {
             matrix[i][j] = 0.0;
@@ -182,7 +183,7 @@ int Case::get_customer_demand_(const int customer) const {
 double Case::get_distance(const int from, const int to) {
     //adds partial evaluation to the overall fitness evaluation count
     //It can be used when local search is used and a whole evaluation is not necessary
-    evals_ += 1.0 / problem_size_;
+    evals_ += eval_increment_;
 
     return distances_[from][to];
 }
