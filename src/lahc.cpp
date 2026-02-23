@@ -21,6 +21,12 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     global_best = make_unique<Individual>(instance, preprocessor);
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
+    prof_leader_greedy_sec = 0.0;
+    prof_leader_neigh_sec = 0.0;
+    prof_follower_run_sec = 0.0;
+    prof_follower_refine_sec = 0.0;
+    prof_leader_neigh_calls = 0L;
+    prof_follower_run_calls = 0L;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     if (preprocessor->params.neigh_explore_type == 0) {
@@ -49,11 +55,27 @@ void Lahc::initialize_heuristic() {
     routes.clear();
     routes.shrink_to_fit();
 
-    leader->greedy_descent(current);
+    if (enable_logging) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        leader->greedy_descent(current);
+        prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+    } else {
+        leader->greedy_descent(current);
+    }
+
     for (int i =0; i < history_length; i++) {
         history_list[i] = current->upper_cost * history_noise(random_engine);
     }
-    follower->run(current);
+
+    if (enable_logging) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        follower->run(current);
+        prof_follower_run_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        ++prof_follower_run_calls;
+    } else {
+        follower->run(current);
+    }
+
     if (current->lower_cost < global_best->lower_cost) {
         *global_best = *current;
     }
@@ -90,7 +112,15 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        const bool has_moved = leader->neighbourhood_explore(current, history_cost);
+        bool has_moved;
+        if (enable_logging) {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            has_moved = leader->neighbourhood_explore(current, history_cost);
+            prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+            ++prof_leader_neigh_calls;
+        } else {
+            has_moved = leader->neighbourhood_explore(current, history_cost);
+        }
         if (has_moved) num_successful_moves_per_history++;
         double candidate_cost = current->upper_cost;
         best_upper_cost = std::min(best_upper_cost, candidate_cost);
@@ -106,7 +136,14 @@ void Lahc::run_heuristic() {
         }
 
         if (has_moved && candidate_cost < best_upper_cost * low_opt_trigger_margin) {
-            follower->run(current);
+            if (enable_logging) {
+                const auto t0 = std::chrono::high_resolution_clock::now();
+                follower->run(current);
+                prof_follower_run_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+                ++prof_follower_run_calls;
+            } else {
+                follower->run(current);
+            }
             if (current->lower_cost < global_best->lower_cost) {
                 *global_best = *current;
             }
@@ -122,6 +159,12 @@ double Lahc::run() {
     // Initialize time variables
     start = std::chrono::high_resolution_clock::now();
     duration = std::chrono::duration<double>::zero();
+    prof_leader_greedy_sec = 0.0;
+    prof_leader_neigh_sec = 0.0;
+    prof_follower_run_sec = 0.0;
+    prof_follower_refine_sec = 0.0;
+    prof_leader_neigh_calls = 0L;
+    prof_follower_run_calls = 0L;
 
     if (enable_logging) {
         open_log_for_evolution();  // Open log if logging is enabled
@@ -150,15 +193,22 @@ double Lahc::run() {
 
     // Optional final exact refinement for the best upper-level solution
     if (preprocessor->params.enable_final_refinement) {
-        follower->refine(global_best.get());
+        if (enable_logging) {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            follower->refine(global_best.get());
+            prof_follower_refine_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        } else {
+            follower->refine(global_best.get());
+        }
     } else {
-        follower->run_with_variables(global_best.get());
+            follower->run_with_variables(global_best.get());
     }
 
     if (enable_logging) {
         flush_row_into_evol_log();
         close_log_for_evolution();  // Close log if logging is enabled
         save_log_for_solution();    // Save the log if logging is enabled
+        save_log_for_profile();     // Save lightweight timing profile
     }
 
     return global_best->lower_cost;
@@ -227,4 +277,36 @@ void Lahc::save_log_for_solution() {
         log_solution << endl;
     }
     log_solution.close();
+}
+
+void Lahc::save_log_for_profile() const {
+    const fs::path directory = fs::path(preprocessor->params.k_stats_path)
+    / this->name
+    / instance->instance_name_
+    / to_string(seed);
+
+    create_directories_if_not_exists(directory);
+
+    const string file_name = "profile." + instance->instance_name_ + ".txt";
+    std::ofstream log_profile(directory / file_name);
+
+    const double leader_total = prof_leader_greedy_sec + prof_leader_neigh_sec;
+    const double follower_total = prof_follower_run_sec + prof_follower_refine_sec;
+    const double measured_total = leader_total + follower_total;
+    const double leader_share = measured_total > 0.0 ? (100.0 * leader_total / measured_total) : 0.0;
+    const double follower_share = measured_total > 0.0 ? (100.0 * follower_total / measured_total) : 0.0;
+
+    log_profile << std::fixed << std::setprecision(3)
+                << "[PROFILE] leader_total=" << leader_total
+                << "s (greedy=" << prof_leader_greedy_sec
+                << "s, neigh=" << prof_leader_neigh_sec
+                << "s, calls=" << prof_leader_neigh_calls << ")\n"
+                << "[PROFILE] follower_total=" << follower_total
+                << "s (run=" << prof_follower_run_sec
+                << "s, final=" << prof_follower_refine_sec
+                << "s, calls=" << prof_follower_run_calls << ")\n"
+                << "[PROFILE] shares leader=" << leader_share
+                << "% follower=" << follower_share << "%\n";
+
+    log_profile.close();
 }

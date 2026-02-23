@@ -35,6 +35,14 @@ public:
     std::uniform_real_distribution<> history_noise; // history list initialisation noise
     int restart_idx;                            // Restart count for the heuristic
 
+    // Lightweight timing instrumentation (active when logging is enabled)
+    double prof_leader_greedy_sec;
+    double prof_leader_neigh_sec;
+    double prof_follower_run_sec;
+    double prof_follower_refine_sec;
+    long prof_leader_neigh_calls;
+    long prof_follower_run_calls;
+
     Initializer* initializer;
     Leader* leader;
     Follower* follower;
@@ -48,6 +56,7 @@ public:
     void close_log_for_evolution() override;
     void flush_row_into_evol_log() override;
     void save_log_for_solution() override;
+    void save_log_for_profile() const;
 
 };
 
