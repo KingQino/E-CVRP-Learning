@@ -306,7 +306,13 @@ void Lahc::save_log_for_profile() const {
                 << "s, final=" << prof_follower_refine_sec
                 << "s, calls=" << prof_follower_run_calls << ")\n"
                 << "[PROFILE] shares leader=" << leader_share
-                << "% follower=" << follower_share << "%\n";
+                << "% follower=" << follower_share << "%\n\n";
+
+    if (preprocessor->params.neigh_explore_type == 0) {
+        if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
+            single->write_operator_profile(log_profile);
+        }
+    }
 
     log_profile.close();
 }

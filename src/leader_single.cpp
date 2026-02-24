@@ -3,12 +3,15 @@
 //
 
 #include "leader_single.hpp"
+#include <chrono>
+#include <iomanip>
 
 LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
       op_selector(0, kNumOps - 1) {
 
     this->max_attempts = preprocessor->params.max_attempts;
+    this->enable_op_profile = preprocessor->params.enable_logging;
 
     ops = {
         &LeaderSingle::op_relocate_intra,
@@ -28,10 +31,49 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
     history_cost = history_val;
 
     const int op = op_selector(random_engine);
-    const bool has_moved = (this->*ops[op])();
+    bool has_moved;
+    if (enable_op_profile) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        has_moved = (this->*ops[op])();
+        op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        ++op_call_counts[op];
+        if (has_moved) ++op_accept_counts[op];
+    } else {
+        has_moved = (this->*ops[op])();
+    }
 
     if (has_moved) export_individual(ind);
     return has_moved;
+}
+
+void LeaderSingle::write_operator_profile(std::ostream& os) const {
+    os << "leader_single_operator_profile\n";
+    os << std::left
+       << std::setw(24) << "operator"
+       << std::right
+       << std::setw(10) << "calls"
+       << std::setw(10) << "accepts"
+       << std::setw(16) << "accept_rate(%)"
+       << std::setw(14) << "time_sec"
+       << std::setw(16) << "avg_us/call"
+       << "\n";
+    os << std::string(90, '-') << "\n";
+
+    for (int op = 0; op < kNumOps; ++op) {
+        const long calls = op_call_counts[op];
+        const long accepts = op_accept_counts[op];
+        const double accept_rate_pct = calls > 0 ? (100.0 * static_cast<double>(accepts) / static_cast<double>(calls)) : 0.0;
+        const double avg_us_per_call = calls > 0 ? (1e6 * op_time_sec[op] / static_cast<double>(calls)) : 0.0;
+
+        os << std::left << std::setw(24) << kOpLabels[op]
+           << std::right
+           << std::setw(10) << calls
+           << std::setw(10) << accepts
+           << std::setw(16) << std::fixed << std::setprecision(3) << accept_rate_pct
+           << std::setw(14) << std::fixed << std::setprecision(6) << op_time_sec[op]
+           << std::setw(16) << std::fixed << std::setprecision(3) << avg_us_per_call
+           << "\n";
+    }
 }
 
 bool LeaderSingle::op_relocate_intra() {
