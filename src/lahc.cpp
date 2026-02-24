@@ -296,17 +296,34 @@ void Lahc::save_log_for_profile() const {
     const double leader_share = measured_total > 0.0 ? (100.0 * leader_total / measured_total) : 0.0;
     const double follower_share = measured_total > 0.0 ? (100.0 * follower_total / measured_total) : 0.0;
 
-    log_profile << std::fixed << std::setprecision(3)
-                << "[PROFILE] leader_total=" << leader_total
-                << "s (greedy=" << prof_leader_greedy_sec
-                << "s, neigh=" << prof_leader_neigh_sec
-                << "s, calls=" << prof_leader_neigh_calls << ")\n"
-                << "[PROFILE] follower_total=" << follower_total
-                << "s (run=" << prof_follower_run_sec
-                << "s, final=" << prof_follower_refine_sec
-                << "s, calls=" << prof_follower_run_calls << ")\n"
-                << "[PROFILE] shares leader=" << leader_share
-                << "% follower=" << follower_share << "%\n\n";
+    auto write_profile_row = [&](const char* label, const double time_sec, const long calls, const double share_pct) {
+        const double avg_ms_per_call = calls > 0 ? (1e3 * time_sec / static_cast<double>(calls)) : 0.0;
+        log_profile << std::left << std::setw(20) << label
+                    << std::right
+                    << std::setw(14) << std::fixed << std::setprecision(6) << time_sec
+                    << std::setw(12) << calls
+                    << std::setw(16) << std::fixed << std::setprecision(3) << avg_ms_per_call
+                    << std::setw(14) << std::fixed << std::setprecision(3) << share_pct
+                    << "\n";
+    };
+
+    log_profile << "lahc_component_profile\n";
+    log_profile << std::left
+                << std::setw(20) << "component"
+                << std::right
+                << std::setw(14) << "time_sec"
+                << std::setw(12) << "calls"
+                << std::setw(16) << "avg_ms/call"
+                << std::setw(14) << "share(%)"
+                << "\n";
+    log_profile << std::string(76, '-') << "\n";
+    write_profile_row("leader_greedy", prof_leader_greedy_sec, std::max(1, restart_idx), measured_total > 0.0 ? (100.0 * prof_leader_greedy_sec / measured_total) : 0.0);
+    write_profile_row("leader_neigh", prof_leader_neigh_sec, prof_leader_neigh_calls, measured_total > 0.0 ? (100.0 * prof_leader_neigh_sec / measured_total) : 0.0);
+    write_profile_row("leader_total", leader_total, prof_leader_neigh_calls, leader_share);
+    write_profile_row("follower_run", prof_follower_run_sec, prof_follower_run_calls, measured_total > 0.0 ? (100.0 * prof_follower_run_sec / measured_total) : 0.0);
+    write_profile_row("follower_final", prof_follower_refine_sec, 1L, measured_total > 0.0 ? (100.0 * prof_follower_refine_sec / measured_total) : 0.0);
+    write_profile_row("follower_total", follower_total, prof_follower_run_calls, follower_share);
+    log_profile << "\n";
 
     if (preprocessor->params.neigh_explore_type == 0) {
         if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
