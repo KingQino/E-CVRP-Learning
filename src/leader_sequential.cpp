@@ -3,6 +3,8 @@
 //
 
 #include "leader_sequential.hpp"
+#include <chrono>
+#include <iomanip>
 
 LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
@@ -26,6 +28,7 @@ LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preproc
 
     this->luby_iter = 1;
     this->max_chain_len = preprocessor->params.max_chain_length;
+    this->enable_op_profile = preprocessor->params.enable_logging;
 
     ops = {
         &LeaderSequential::op_relocate_intra,
@@ -89,6 +92,14 @@ void LeaderSequential::start_chain(const Individual* ind) {
 
 bool LeaderSequential::apply_random_operator_step() {
     const int op = op_selector(random_engine);
+    if (enable_op_profile) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        const bool has_moved = (this->*ops[op])();
+        op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        ++op_call_counts[op];
+        if (has_moved) ++op_move_counts[op];
+        return has_moved;
+    }
     return (this->*ops[op])();
 }
 
@@ -102,6 +113,36 @@ int LeaderSequential::next_chain_length() {
 
 void LeaderSequential::reset_chain_length() noexcept {
     luby_iter = 1;  // luby_value_u64() expects 1-based index
+}
+
+void LeaderSequential::write_operator_profile(std::ostream& os) const {
+    os << "leader_sequential_operator_profile\n";
+    os << std::left
+       << std::setw(24) << "operator"
+       << std::right
+       << std::setw(10) << "calls"
+       << std::setw(10) << "moves"
+       << std::setw(16) << "move_rate(%)"
+       << std::setw(14) << "time_sec"
+       << std::setw(16) << "avg_us/call"
+       << "\n";
+    os << std::string(90, '-') << "\n";
+
+    for (int op = 0; op < kNumOps; ++op) {
+        const long calls = op_call_counts[op];
+        const long moves = op_move_counts[op];
+        const double move_rate_pct = calls > 0 ? (100.0 * static_cast<double>(moves) / static_cast<double>(calls)) : 0.0;
+        const double avg_us_per_call = calls > 0 ? (1e6 * op_time_sec[op] / static_cast<double>(calls)) : 0.0;
+
+        os << std::left << std::setw(24) << kOpLabels[op]
+           << std::right
+           << std::setw(10) << calls
+           << std::setw(10) << moves
+           << std::setw(16) << std::fixed << std::setprecision(3) << move_rate_pct
+           << std::setw(14) << std::fixed << std::setprecision(6) << op_time_sec[op]
+           << std::setw(16) << std::fixed << std::setprecision(3) << avg_us_per_call
+           << "\n";
+    }
 }
 
 bool LeaderSequential::perform_intra(const IntraFn fn) {

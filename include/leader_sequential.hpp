@@ -38,6 +38,7 @@
 #include <cstring>
 #include <array>
 #include <cassert>
+#include <ostream>
 
 using Param   = std::uniform_int_distribution<int>::param_type;
 using Param64 = std::uniform_int_distribution<int64_t>::param_type;
@@ -57,6 +58,7 @@ public:
     [[nodiscard]] double working_upper_cost() const noexcept { return v_upper_cost; }
     [[nodiscard]] int next_chain_length();
     void reset_chain_length() noexcept;
+    void write_operator_profile(std::ostream& os) const;
 
     // ---- SHCS chain control ----
     uint64_t luby_iter = 1;
@@ -131,9 +133,23 @@ protected:
     static constexpr int kNumInterNeigh = 4;
     static constexpr int kNumInterEmptyNeigh = 1;
     static constexpr int kNumOps = kNumIntraNeigh + kNumInterNeigh + kNumInterEmptyNeigh;
+    static inline constexpr std::array<const char*, kNumOps> kOpLabels = {
+        "M1_relocate_intra",
+        "M2_relocate_inter",
+        "M3_swap_intra",
+        "M4_swap_inter",
+        "M5_2opt_intra",
+        "M6_2opt_inter_h2h",
+        "M7_2opt_inter_h2t",
+        "M8_relocate_inter_empty"
+    };
 
     std::array<OpFn, kNumOps> ops{};
     std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
+    bool enable_op_profile = false;
+    std::array<double, kNumOps> op_time_sec{};
+    std::array<long, kNumOps> op_call_counts{};
+    std::array<long, kNumOps> op_move_counts{};
 
     bool op_relocate_intra();
     bool op_relocate_inter();

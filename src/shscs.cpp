@@ -178,6 +178,7 @@ double Shscs::run() {
         flush_row_into_evol_log();
         close_log_for_evolution();
         save_log_for_solution();
+        save_log_for_profile();
     }
 
     return global_best->lower_cost;
@@ -245,4 +246,26 @@ void Shscs::save_log_for_solution() {
         log_solution << std::endl;
     }
     log_solution.close();
+}
+
+void Shscs::save_log_for_profile() const {
+    const fs::path directory = fs::path(preprocessor->params.k_stats_path)
+        / this->name
+        / instance->instance_name_
+        / std::to_string(seed);
+
+    create_directories_if_not_exists(directory);
+
+    const std::string file_name = "profile." + instance->instance_name_ + ".txt";
+    std::ofstream log_profile(directory / file_name);
+
+    log_profile << "shscs_profile\n";
+    log_profile << "restart_count=" << restart_idx << "\n";
+    log_profile << "iter_global=" << iter_global << "\n";
+    log_profile << "best_upper_cost=" << std::fixed << std::setprecision(6) << best_upper_cost << "\n";
+    log_profile << "best_lower_cost=" << std::fixed << std::setprecision(6) << global_best->lower_cost << "\n";
+    log_profile << "\n";
+
+    leader->write_operator_profile(log_profile);
+    log_profile.close();
 }
