@@ -24,15 +24,14 @@ struct Parameters {
     bool activate_exp_mode;     // Activate experimental mode (default: false)
     bool enable_final_refinement; // Enable final follower refinement (default: true)
     int seed;                   // Random seed
-    int neigh_explore_type;     // Neighbourhood exploration type: 0-Single operator, 1-Sequential Heuristic Chain Sampling (SHCS)
 
-    // Algorithm parameters for b-LAHC with single operator neighbourhood exploration
+    // LAHC parameters (LAHC uses LeaderSingle only)
     int history_length;                 // LAHC: history length
     int max_attempts;                   // LAHC: max_attempts determines how many times the neighbourhood (random) will be explored
-    double low_opt_trigger_margin;      // LAHC: The margin to trigger the lower-level optimisation, >= 1.0
+    double low_opt_trigger_margin;      // LAHC/SHSCS: margin to trigger lower-level optimisation, >= 1.0
     double noise_lb;                    // LAHC: The lower bound of noise range for history list value
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
-    int max_chain_length;               // LAHC: Maximum chain length for Luby sequence in SHCS
+    int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
     // Constructor: Initializes default values
     Parameters() :
@@ -43,8 +42,7 @@ struct Parameters {
             enable_multithreading(false),
             activate_exp_mode(false),
             enable_final_refinement(true),
-            seed(0),
-            neigh_explore_type(0) {
+            seed(0) {
 
         history_length = 5'723;
         max_attempts = 60;

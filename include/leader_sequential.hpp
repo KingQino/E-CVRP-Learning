@@ -54,6 +54,8 @@ public:
     void start_chain(const Individual* ind);
     bool apply_random_operator_step();
     void export_working_individual(Individual* ind);
+    [[nodiscard]] int next_chain_length();
+    void reset_chain_length() noexcept;
 
     // ---- SHCS chain control ----
     uint64_t luby_iter = 1;

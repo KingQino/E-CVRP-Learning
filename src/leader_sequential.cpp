@@ -95,6 +95,14 @@ void LeaderSequential::export_working_individual(Individual* ind) {
     materialize_working_solution(ind);
 }
 
+int LeaderSequential::next_chain_length() {
+    return next_luby_length();
+}
+
+void LeaderSequential::reset_chain_length() noexcept {
+    luby_iter = 1;  // luby_value_u64() expects 1-based index
+}
+
 bool LeaderSequential::perform_intra(const IntraFn fn) {
     if (v_num_routes <= 0) return false;
 

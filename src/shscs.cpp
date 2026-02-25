@@ -22,8 +22,6 @@ Shscs::Shscs(const int seed, Case* instance, Preprocessor* preprocessor)
     current = nullptr;
     chain_candidate = std::make_unique<Individual>(instance, preprocessor);
     global_best = std::make_unique<Individual>(instance, preprocessor);
-    luby_iter = 1U;
-    max_chain_length = std::max(1, preprocessor->params.max_chain_length);
     best_upper_cost = std::numeric_limits<double>::max();
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
 
@@ -58,13 +56,13 @@ void Shscs::initialize_heuristic() {
 
     iter = 0L;
     idle_iter = 0L;
-    reset_luby();
+    leader->reset_chain_length();
 }
 
 bool Shscs::run_chain_exploration() {
     const double incumbent_upper = current->upper_cost;
 
-    const int chain_length = next_luby_length();
+    const int chain_length = leader->next_chain_length();
 
     leader->start_chain(current);
     for (int step = 0; step < chain_length; ++step) {
@@ -87,7 +85,7 @@ bool Shscs::run_chain_exploration() {
 
         if (chain_candidate->upper_cost < incumbent_upper - EPSILON) {
             *current = *chain_candidate;
-            reset_luby();
+            leader->reset_chain_length();
             return true; // early break on first improving intermediate
         }
     }
@@ -229,28 +227,4 @@ void Shscs::save_log_for_solution() {
         log_solution << std::endl;
     }
     log_solution.close();
-}
-
-int Shscs::luby_value_u64(uint64_t i) noexcept {
-    while (true) {
-        uint64_t k = 1;
-        while (((static_cast<uint64_t>(1) << k) - 1) < i) ++k;
-
-        const uint64_t m = (static_cast<uint64_t>(1) << k) - 1;
-        if (i == m) {
-            return static_cast<int>(static_cast<uint64_t>(1) << (k - 1));
-        }
-
-        i = i - (static_cast<uint64_t>(1) << (k - 1)) + 1;
-    }
-}
-
-int Shscs::next_luby_length() {
-    const int v = luby_value_u64(luby_iter);
-    ++luby_iter;
-    return std::min(v, max_chain_length);
-}
-
-void Shscs::reset_luby() noexcept {
-    luby_iter = 1U;
 }

@@ -13,7 +13,6 @@
 #include "heuristic_interface.hpp"
 #include "stats_interface.hpp"
 
-#include <cstdint>
 #include <memory>
 
 class Shscs final : public HeuristicInterface, public StatsInterface {
@@ -29,9 +28,6 @@ public:
     std::unique_ptr<Individual> global_best;    // Best lower-level solution found so far
     double best_upper_cost;                     // The best upper-level cost found so far
     double low_opt_trigger_margin;              // Parameter：The margin to trigger the lower-level optimisation, >= 1.0
-
-    uint64_t luby_iter;                         // Luby index (1-based)
-    int max_chain_length;                       // Maximum chain length cap
 
     Initializer* initializer;
     LeaderSequential* leader;
@@ -51,10 +47,6 @@ public:
 
 private:
     bool run_chain_exploration();
-
-    static int luby_value_u64(uint64_t i) noexcept;
-    [[nodiscard]] int next_luby_length();
-    void reset_luby() noexcept;
 };
 
 #endif // SHSCS_HPP

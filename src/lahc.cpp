@@ -29,13 +29,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prof_follower_run_calls = 0L;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    if (preprocessor->params.neigh_explore_type == 0) {
-        // Single operator neighbourhood exploration
-        leader = new LeaderSingle(random_engine, instance, preprocessor);
-    } else {
-        // Sequential Heuristic Chain Sampling (SHCS) neighbourhood exploration
-        leader = new LeaderSequential(random_engine, instance, preprocessor);
-    }
+    leader = new LeaderSingle(random_engine, instance, preprocessor);
     follower = new Follower(instance, preprocessor);
 }
 
@@ -325,10 +319,8 @@ void Lahc::save_log_for_profile() const {
     write_profile_row("follower_total", follower_total, prof_follower_run_calls, follower_share);
     log_profile << "\n";
 
-    if (preprocessor->params.neigh_explore_type == 0) {
-        if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
-            single->write_operator_profile(log_profile);
-        }
+    if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
+        single->write_operator_profile(log_profile);
     }
 
     log_profile.close();
