@@ -21,7 +21,9 @@ public:
     int stop_criteria;                          // Stop criteria for the algorithm
 
     long iter;                                  // Iteration counter within one restart phase
+    long iter_global;                           // Global iteration counter across all restarts
     long idle_iter;                             // Idle iteration counter (no incumbent replacement)
+    int restart_idx;                            // Current restart index (1-based for logging)
 
     Individual* current;                        // Current incumbent solution (upper-level)
     std::unique_ptr<Individual> chain_candidate;// Materialized intermediate solution for follower evaluation

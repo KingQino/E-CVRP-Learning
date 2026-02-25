@@ -17,7 +17,9 @@ Shscs::Shscs(const int seed, Case* instance, Preprocessor* preprocessor)
     stop_criteria = preprocessor->params.stop_criteria;
 
     iter = 0L;
+    iter_global = 0L;
     idle_iter = 0L;
+    restart_idx = 0;
 
     current = nullptr;
     chain_candidate = std::make_unique<Individual>(instance, preprocessor);
@@ -39,6 +41,7 @@ Shscs::~Shscs() {
 
 void Shscs::initialize_heuristic() {
     delete current;
+    ++restart_idx;
 
     std::vector<std::vector<int>> routes = initializer->routes_constructor_with_split();
     current = new Individual(instance, preprocessor, routes, instance->compute_total_distance(routes),
@@ -57,6 +60,11 @@ void Shscs::initialize_heuristic() {
     iter = 0L;
     idle_iter = 0L;
     leader->reset_chain_length();
+
+    if (enable_logging) {
+        // Restart marker row: iter=0 and current incumbent after initialization.
+        flush_row_into_evol_log();
+    }
 }
 
 bool Shscs::run_chain_exploration() {
@@ -107,6 +115,7 @@ void Shscs::run_heuristic() {
         }
 
         ++iter;
+        ++iter_global;
 
         if (need_iteration_duration) {
             duration = std::chrono::high_resolution_clock::now() - start;
@@ -126,6 +135,8 @@ void Shscs::run_heuristic() {
 double Shscs::run() {
     start = std::chrono::high_resolution_clock::now();
     duration = std::chrono::duration<double>::zero();
+    iter_global = 0L;
+    restart_idx = 0;
 
     if (enable_logging) {
         open_log_for_evolution();
@@ -175,7 +186,7 @@ void Shscs::open_log_for_evolution() {
 
     const std::string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
-    log_evolution << "iters,global_best,current_upper,evals,time\n";
+    log_evolution << "restart,iter_global,iters,global_best,current_upper,evals,time\n";
 }
 
 void Shscs::close_log_for_evolution() {
@@ -185,7 +196,7 @@ void Shscs::close_log_for_evolution() {
 }
 
 void Shscs::flush_row_into_evol_log() {
-    oss_row_evol << iter << ",";
+    oss_row_evol << restart_idx << "," << iter_global << "," << iter << ",";
 
     if (global_best->lower_cost > 1e6) {
         oss_row_evol << std::scientific << std::setprecision(3) << global_best->lower_cost;

@@ -10,6 +10,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     stop_criteria = preprocessor->params.stop_criteria;
 
     iter = 0L;
+    iter_global = 0L;
     idle_iter = 0L;
     history_length = static_cast<long>(preprocessor->params.history_length);
     num_successful_moves_per_history = 0.;
@@ -42,6 +43,7 @@ Lahc::~Lahc() {
 
 void Lahc::initialize_heuristic() {
     delete current;
+    ++restart_idx;
     // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
     vector<vector<int>> routes = initializer->routes_constructor_with_split();
     current = new Individual(instance, preprocessor, routes,instance->compute_total_distance(routes),
@@ -125,6 +127,7 @@ void Lahc::run_heuristic() {
         history_list[v] = std::min(candidate_cost, history_cost);
 
         iter++;
+        iter_global++;
         if (need_iteration_duration) {
             duration = std::chrono::high_resolution_clock::now() - start;
         }
@@ -146,13 +149,14 @@ void Lahc::run_heuristic() {
         within_budget = stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
     } while ((iter < 100'000L || idle_iter < iter / 50) && ratio_successful_moves > 0.001 && within_budget);
 
-    ++restart_idx;
 }
 
 double Lahc::run() {
     // Initialize time variables
     start = std::chrono::high_resolution_clock::now();
     duration = std::chrono::duration<double>::zero();
+    iter_global = 0L;
+    restart_idx = 0;
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;
@@ -218,7 +222,7 @@ void Lahc::open_log_for_evolution() {
 
     const string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
-    log_evolution << "iters,global_best,min,max,mean,std,ratio_moves,evals,time\n";
+    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,evals,time\n";
 }
 
 void Lahc::close_log_for_evolution() {
@@ -228,7 +232,7 @@ void Lahc::close_log_for_evolution() {
 }
 
 void Lahc::flush_row_into_evol_log() {
-    oss_row_evol << iter << ",";
+    oss_row_evol << restart_idx << "," << iter_global << ",";
 
     if (global_best->lower_cost > 1e6) {
         oss_row_evol << std::scientific << std::setprecision(3) << global_best->lower_cost;
