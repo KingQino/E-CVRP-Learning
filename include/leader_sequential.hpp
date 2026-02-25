@@ -54,6 +54,7 @@ public:
     void start_chain(const Individual* ind);
     bool apply_random_operator_step();
     void export_working_individual(Individual* ind);
+    [[nodiscard]] double working_upper_cost() const noexcept { return v_upper_cost; }
     [[nodiscard]] int next_chain_length();
     void reset_chain_length() noexcept;
 
@@ -94,6 +95,7 @@ protected:
     int*   v_demand_sum_per_route = nullptr;
     int    v_num_routes = 0;
     double v_upper_cost = 0.0;
+    const Individual* base_ind_ = nullptr; // source individual used to initialize current chain
 
     /* ============================ */
     /* Function pointer types        */

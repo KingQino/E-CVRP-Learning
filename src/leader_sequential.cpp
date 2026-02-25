@@ -71,6 +71,7 @@ bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &/*hi
 }
 
 void LeaderSequential::on_after_load(const Individual *ind) {
+    base_ind_ = ind;
     v_num_routes = ind->num_routes;
     v_upper_cost = ind->upper_cost;
 
@@ -621,7 +622,18 @@ void LeaderSequential::materialize_working_solution(Individual* ind) {
     std::memcpy(ind->num_nodes_per_route,  v_num_nodes_per_route,  sizeof(int) * route_cap);
     std::memcpy(ind->demand_sum_per_route, v_demand_sum_per_route, sizeof(int) * route_cap);
 
-    // Ensure every route pointer used by v_* points to the private pool before writing back.
+    if (ind != base_ind_) {
+        // Exporting to a different Individual (e.g. SHSCS chain candidate) is alias-safe:
+        // copy directly from current working route pointers without forcing untouched routes
+        // into the CoW pool.
+        for (int r = 0; r < v_num_routes; ++r) {
+            std::memcpy(ind->routes[r], v_routes[r], sizeof(int) * node_cap);
+        }
+        return;
+    }
+
+    // Writing back to the original chain base can alias through route pointer permutations
+    // (e.g. route removals/swaps), so materialize all sources into the private pool first.
     for (int r = 0; r < v_num_routes; ++r) {
         ensure_writable(r);
     }

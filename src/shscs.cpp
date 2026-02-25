@@ -80,10 +80,17 @@ bool Shscs::run_chain_exploration() {
             continue; // failed operator also consumes one chain step
         }
 
-        leader->export_working_individual(chain_candidate.get());
-        best_upper_cost = std::min(best_upper_cost, chain_candidate->upper_cost);
+        const double candidate_upper = leader->working_upper_cost();
+        best_upper_cost = std::min(best_upper_cost, candidate_upper);
 
-        if (chain_candidate->upper_cost < best_upper_cost * low_opt_trigger_margin) {
+        const bool trigger_follower = candidate_upper < best_upper_cost * low_opt_trigger_margin;
+        const bool improves_incumbent = candidate_upper < incumbent_upper - EPSILON;
+
+        if (trigger_follower || improves_incumbent) {
+            leader->export_working_individual(chain_candidate.get());
+        }
+
+        if (trigger_follower) {
             follower->run(chain_candidate.get());
 
             if (chain_candidate->lower_cost < global_best->lower_cost) {
@@ -91,7 +98,7 @@ bool Shscs::run_chain_exploration() {
             }
         }
 
-        if (chain_candidate->upper_cost < incumbent_upper - EPSILON) {
+        if (improves_incumbent) {
             *current = *chain_candidate;
             leader->reset_chain_length();
             return true; // early break on first improving intermediate
