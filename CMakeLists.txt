@@ -51,6 +51,8 @@ set(DEPENDENCIES
         src/individual.cpp
         include/lahc.hpp
         src/lahc.cpp
+        include/shscs.hpp
+        src/shscs.cpp
         include/follower.hpp
         src/follower.cpp
         include/leader.hpp

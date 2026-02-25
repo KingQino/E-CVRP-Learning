@@ -49,53 +49,22 @@ LeaderSequential::~LeaderSequential() noexcept {
     delete[] this->v_demand_sum_per_route;
 }
 
-bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &history_val) {
-    load_individual(ind);
+bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &/*history_val*/) {
+    start_chain(ind);
 
     const int chain_length = next_luby_length();
 
     bool is_successful = false;
     for (int step = 0; step < chain_length; ++step) {
-        const int op = op_selector(random_engine);
-        const bool has_moved = (this->*ops[op])();
+        const bool has_moved = apply_random_operator_step();
 
         if (has_moved && v_upper_cost < upper_cost ) {
             is_successful = true;
             break;
         }
-        // 记录解链中最好的解，这个最好的解如果满足late acceptance则接受这个解，并返回更新individual的操作，需要更改一些COW的方式。
-        // 同时我们需要在这个类里维护一个目前最好已经上层解cost的变量，每次链中有解被接受时更新这个变量。这样在链中我们就可以比较当前解和这个变量来决定是否接受当前解。
-
-        // if (has_moved && (v_upper_cost < history_val || v_upper_cost < upper_cost) ) {
-        //     is_successful = true;
-        //     break;
-        // }
     }
 
-    if (is_successful) {
-        ind->upper_cost = v_upper_cost;
-        ind->num_routes = v_num_routes;
-        std::memcpy(ind->num_nodes_per_route,  v_num_nodes_per_route,  sizeof(int) * route_cap);
-        std::memcpy(ind->demand_sum_per_route, v_demand_sum_per_route, sizeof(int) * route_cap);
-
-        // ✅ 1) 先 materialize：保证所有 v_routes[r] 都在 temp_pool_routes[r]
-        for (int r = 0; r < v_num_routes; ++r) {
-            ensure_writable(r); // touched[r]==0 时：copy from v_routes[r] -> temp_pool_routes[r]
-            // 并令 v_routes[r]=temp_pool_routes[r]
-        }
-
-        // ✅ 2) 再安全写回：源全在 pool，不会被 ind->routes 覆盖
-        for (int r = 0; r < v_num_routes; ++r) {
-            std::memcpy(ind->routes[r], v_routes[r], sizeof(int) * node_cap);
-        }
-
-        // 可选：清尾
-        // for (int r = v_num_routes; r < route_cap; ++r) {
-        //     ind->num_nodes_per_route[r] = 0;
-        //     ind->demand_sum_per_route[r] = 0;
-        //     std::memset(ind->routes[r], 0, sizeof(int) * node_cap);
-        // }
-    }
+    if (is_successful) export_working_individual(ind);
 
 
     return is_successful;
@@ -111,6 +80,19 @@ void LeaderSequential::on_after_load(const Individual *ind) {
     for (int r = 0; r < v_num_routes; ++r) v_routes[r] = ind->routes[r];
 
     std::memset(touched, 0, sizeof(uint8_t) * route_cap);
+}
+
+void LeaderSequential::start_chain(const Individual* ind) {
+    load_individual(ind);
+}
+
+bool LeaderSequential::apply_random_operator_step() {
+    const int op = op_selector(random_engine);
+    return (this->*ops[op])();
+}
+
+void LeaderSequential::export_working_individual(Individual* ind) {
+    materialize_working_solution(ind);
 }
 
 bool LeaderSequential::perform_intra(const IntraFn fn) {
@@ -625,6 +607,22 @@ bool LeaderSequential::op_relocate_inter_empty() {
     return perform_inter_empty(&LeaderSequential::node_relocate_to_empty_on); // M8
 }
 
+void LeaderSequential::materialize_working_solution(Individual* ind) {
+    ind->upper_cost = v_upper_cost;
+    ind->num_routes = v_num_routes;
+    std::memcpy(ind->num_nodes_per_route,  v_num_nodes_per_route,  sizeof(int) * route_cap);
+    std::memcpy(ind->demand_sum_per_route, v_demand_sum_per_route, sizeof(int) * route_cap);
+
+    // Ensure every route pointer used by v_* points to the private pool before writing back.
+    for (int r = 0; r < v_num_routes; ++r) {
+        ensure_writable(r);
+    }
+
+    for (int r = 0; r < v_num_routes; ++r) {
+        std::memcpy(ind->routes[r], v_routes[r], sizeof(int) * node_cap);
+    }
+}
+
 int LeaderSequential::luby_value_u64(uint64_t i) noexcept {
     // i is 1-based
     while (true) {
@@ -646,8 +644,4 @@ int LeaderSequential::next_luby_length() {
     const int v = luby_value_u64(luby_iter);
     ++luby_iter;
     return std::min(v, max_chain_len);
-}
-
-void LeaderSequential::reset_luby() noexcept {
-    luby_iter = 1;  // luby_value_u64() expects 1-based index
 }

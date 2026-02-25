@@ -50,6 +50,11 @@ public:
     bool neighbourhood_explore(Individual* ind, const double& history_val) override;
     void on_after_load(const Individual* ind) override;
 
+    // Step-wise API for external sequential algorithms (e.g., SHSCS).
+    void start_chain(const Individual* ind);
+    bool apply_random_operator_step();
+    void export_working_individual(Individual* ind);
+
     // ---- SHCS chain control ----
     uint64_t luby_iter = 1;
     int max_chain_len = 1024;
@@ -135,6 +140,8 @@ protected:
     bool op_2opt_inter_h2t();
     bool op_relocate_inter_empty();
 
+    void materialize_working_solution(Individual* ind);
+
     /* ============================ */
     /* RNG helpers (hot path)        */
     std::uniform_int_distribution<int>     dist_route;
@@ -146,7 +153,6 @@ protected:
     /* Luby sequence helpers         */
     static int luby_value_u64(uint64_t i) noexcept;
     [[nodiscard]] int next_luby_length();
-    void reset_luby() noexcept;
 };
 
 #endif // LEADER_SEQUENTIAL_HPP

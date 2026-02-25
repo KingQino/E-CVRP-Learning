@@ -78,7 +78,7 @@ void CommandLine::display_help() {
     std::cout << "--------------------------------------------------- Parameters Instruction  ---------------------------------------------------" << std::endl;
     std::cout << "Usage: ./Run [options]\n"
               << "Options:\n"
-              << "  -alg [enum]                  : Algorithm name (e.g., Cbma, Lahc)\n"
+              << "  -alg [enum]                  : Algorithm name (e.g., Cbma, Lahc, Shscs)\n"
               << "  -ins [filename]              : Problem instance filename\n"
               << "  -log [0|1]                   : Enable logging (default: 0)\n"
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
@@ -149,6 +149,7 @@ Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
 
     if (lower_algo == "cbma") return Algorithm::CBMA;
     if (lower_algo == "lahc") return Algorithm::LAHC;
+    if (lower_algo == "shscs") return Algorithm::SHSCS;
 
     std::cerr << "Warning: Unknown algorithm '" << algo_str << "', defaulting to Lahc.\n";
     return Algorithm::LAHC; // Default to Lahc if input is invalid

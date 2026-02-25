@@ -11,6 +11,7 @@
 #include "magic_enum.hpp"
 #include "stats_interface.hpp"
 #include "lahc.hpp"
+#include "shscs.hpp"
 
 namespace fs = std::filesystem;
 
@@ -35,6 +36,18 @@ void run_algorithm(const int run, const Parameters* params, const int seed, vect
             }
 
             delete lahc;
+            break;
+        }
+        case Algorithm::SHSCS: {
+            const auto shscs = new Shscs(seed, instance, preprocessor);
+            const double final_cost = shscs->run();
+
+            #pragma omp critical
+            {
+                perf_of_trials[run - 1] = final_cost;
+            }
+
+            delete shscs;
             break;
         }
         default: {;
