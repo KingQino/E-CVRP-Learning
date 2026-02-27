@@ -18,7 +18,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
     history_list = vector<double>(history_length);
     current = nullptr;
-    best_upper_cost = std::numeric_limits<double>::max();
+    global_best_upper_cost = std::numeric_limits<double>::max();
     global_best = make_unique<Individual>(instance, preprocessor);
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
@@ -76,7 +76,7 @@ void Lahc::initialize_heuristic() {
         *global_best = *current;
     }
 
-    this->best_upper_cost = std::min(best_upper_cost,current->upper_cost);
+    this->global_best_upper_cost = std::min(global_best_upper_cost,current->upper_cost);
 
     this->iter = 0L;
     this->idle_iter = 0L;
@@ -119,7 +119,7 @@ void Lahc::run_heuristic() {
         }
         if (has_moved) num_successful_moves_per_history++;
         double candidate_cost = current->upper_cost;
-        best_upper_cost = std::min(best_upper_cost, candidate_cost);
+        global_best_upper_cost = std::min(global_best_upper_cost, candidate_cost);
 
         // idle judgement and counting
         idle_iter = candidate_cost >= current_cost ? idle_iter + 1 : 0;
@@ -132,7 +132,7 @@ void Lahc::run_heuristic() {
             duration = std::chrono::high_resolution_clock::now() - start;
         }
 
-        if (has_moved && candidate_cost < best_upper_cost * low_opt_trigger_margin) {
+        if (has_moved && candidate_cost < global_best_upper_cost * low_opt_trigger_margin) {
             if (enable_logging) {
                 const auto t0 = std::chrono::high_resolution_clock::now();
                 follower->run(current);

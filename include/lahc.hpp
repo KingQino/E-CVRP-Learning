@@ -30,7 +30,7 @@ public:
     vector<double> history_list;                // Lahc history list L, it holds the objetive values
     Indicators history_list_metrics;            // The statistical info of the history list
     Individual* current;                        // Current solution s
-    double best_upper_cost;                     // The best upper-level cost found so far
+    double global_best_upper_cost;                     // The best upper-level cost found so far
     std::unique_ptr<Individual> global_best;    // Global best solution found so far
     std::uniform_real_distribution<> history_noise; // history list initialisation noise
     int restart_idx;                            // Current restart index (1-based for logging)

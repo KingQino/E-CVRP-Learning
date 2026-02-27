@@ -28,7 +28,7 @@ public:
     Individual* current;                        // Current incumbent solution (upper-level)
     std::unique_ptr<Individual> chain_candidate;// Materialized intermediate solution for follower evaluation
     std::unique_ptr<Individual> global_best;    // Best lower-level solution found so far
-    double best_upper_cost;                     // The best upper-level cost found so far
+    double global_best_upper_cost;              // The best upper-level cost found so far
     double low_opt_trigger_margin;              // Parameter：The margin to trigger the lower-level optimisation, >= 1.0
 
     Initializer* initializer;

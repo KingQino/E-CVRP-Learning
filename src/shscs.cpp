@@ -24,7 +24,7 @@ Shscs::Shscs(const int seed, Case* instance, Preprocessor* preprocessor)
     current = nullptr;
     chain_candidate = std::make_unique<Individual>(instance, preprocessor);
     global_best = std::make_unique<Individual>(instance, preprocessor);
-    best_upper_cost = std::numeric_limits<double>::max();
+    global_best_upper_cost = std::numeric_limits<double>::max();
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
@@ -52,7 +52,7 @@ void Shscs::initialize_heuristic() {
     leader->greedy_descent(current);
     follower->run(current);
 
-    best_upper_cost = std::min(best_upper_cost, current->upper_cost);
+    global_best_upper_cost = std::min(global_best_upper_cost, current->upper_cost);
     if (current->lower_cost < global_best->lower_cost) {
         *global_best = *current;
     }
@@ -81,9 +81,9 @@ bool Shscs::run_chain_exploration() {
         }
 
         const double candidate_upper = leader->working_upper_cost();
-        best_upper_cost = std::min(best_upper_cost, candidate_upper);
+        global_best_upper_cost = std::min(global_best_upper_cost, candidate_upper);
 
-        const bool trigger_follower = candidate_upper < best_upper_cost * low_opt_trigger_margin;
+        const bool trigger_follower = candidate_upper < global_best_upper_cost * low_opt_trigger_margin;
         const bool improves_incumbent = candidate_upper < incumbent_upper - EPSILON;
 
         if (trigger_follower || improves_incumbent) {
@@ -262,7 +262,7 @@ void Shscs::save_log_for_profile() const {
     log_profile << "shscs_profile\n";
     log_profile << "restart_count=" << restart_idx << "\n";
     log_profile << "iter_global=" << iter_global << "\n";
-    log_profile << "best_upper_cost=" << std::fixed << std::setprecision(6) << best_upper_cost << "\n";
+    log_profile << "best_upper_cost=" << std::fixed << std::setprecision(6) << global_best_upper_cost << "\n";
     log_profile << "best_lower_cost=" << std::fixed << std::setprecision(6) << global_best->lower_cost << "\n";
     log_profile << "\n";
 
