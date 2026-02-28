@@ -14,6 +14,7 @@
 #include "stats_interface.hpp"
 
 #include <memory>
+#include <vector>
 
 class Shscs final : public HeuristicInterface, public StatsInterface {
 public:
@@ -30,6 +31,9 @@ public:
     std::unique_ptr<Individual> global_best;    // Best lower-level solution found so far
     double global_best_upper_cost;              // The best upper-level cost found so far
     double low_opt_trigger_margin;              // Parameter：The margin to trigger the lower-level optimisation, >= 1.0
+    long history_length;                        // Parameter: LAHC history length for chain-level acceptance
+    std::vector<double> history_list;           // History list used by chain-level LAHC acceptance
+    std::uniform_real_distribution<> history_noise; // History list initialization noise
 
     Initializer* initializer;
     LeaderSequential* leader;
@@ -49,7 +53,7 @@ public:
     void save_log_for_profile() const;
 
 private:
-    bool run_chain_exploration();
+    bool run_chain_exploration(double history_cost);
 };
 
 #endif // SHSCS_HPP

@@ -25,12 +25,12 @@ struct Parameters {
     bool enable_final_refinement; // Enable final follower refinement (default: true)
     int seed;                   // Random seed
 
-    // LAHC parameters (LAHC uses LeaderSingle only)
-    int history_length;                 // LAHC: history length
+    // LAHC-style acceptance parameters (used by LAHC and SHSCS hybrid)
+    int history_length;                 // LAHC/SHSCS-hybrid: history length
     int max_attempts;                   // LAHC: max_attempts determines how many times the neighbourhood (random) will be explored
     double low_opt_trigger_margin;      // LAHC/SHSCS: margin to trigger lower-level optimisation, >= 1.0
-    double noise_lb;                    // LAHC: The lower bound of noise range for history list value
-    double noise_ub;                    // LAHC: The upper bound of noise range for history list value
+    double noise_lb;                    // LAHC/SHSCS-hybrid: lower bound of history-noise initialization
+    double noise_ub;                    // LAHC/SHSCS-hybrid: upper bound of history-noise initialization
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
     // Constructor: Initializes default values

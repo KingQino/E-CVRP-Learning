@@ -26,6 +26,9 @@ Shscs::Shscs(const int seed, Case* instance, Preprocessor* preprocessor)
     global_best = std::make_unique<Individual>(instance, preprocessor);
     global_best_upper_cost = std::numeric_limits<double>::max();
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
+    history_length = std::max(1, preprocessor->params.history_length);
+    history_list = std::vector<double>(history_length);
+    history_noise = std::uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub);
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     leader = new LeaderSequential(random_engine, instance, preprocessor);
@@ -57,6 +60,10 @@ void Shscs::initialize_heuristic() {
         *global_best = *current;
     }
 
+    for (long i = 0; i < history_length; ++i) {
+        history_list[i] = current->upper_cost * history_noise(random_engine);
+    }
+
     iter = 0L;
     idle_iter = 0L;
     leader->reset_chain_length();
@@ -67,45 +74,53 @@ void Shscs::initialize_heuristic() {
     }
 }
 
-bool Shscs::run_chain_exploration() {
+bool Shscs::run_chain_exploration(const double history_cost) {
     const double incumbent_upper = current->upper_cost;
-
     const int chain_length = leader->next_chain_length();
 
     leader->start_chain(current);
+
+    bool has_chain_candidate = false;
+    double best_chain_upper = std::numeric_limits<double>::infinity();
+
     for (int step = 0; step < chain_length; ++step) {
         const bool has_moved = leader->apply_random_operator_step();
-
         if (!has_moved) {
             continue; // failed operator also consumes one chain step
         }
 
         const double candidate_upper = leader->working_upper_cost();
-        global_best_upper_cost = std::min(global_best_upper_cost, candidate_upper);
-
-        const bool trigger_follower = candidate_upper < global_best_upper_cost * low_opt_trigger_margin;
-        const bool improves_incumbent = candidate_upper < incumbent_upper - EPSILON;
-
-        if (trigger_follower || improves_incumbent) {
+        if (!has_chain_candidate || candidate_upper < best_chain_upper - EPSILON) {
             leader->export_working_individual(chain_candidate.get());
-        }
-
-        if (trigger_follower) {
-            follower->run(chain_candidate.get());
-
-            if (chain_candidate->lower_cost < global_best->lower_cost) {
-                *global_best = *chain_candidate;
-            }
-        }
-
-        if (improves_incumbent) {
-            *current = *chain_candidate;
-            leader->reset_chain_length();
-            return true; // early break on first improving intermediate
+            best_chain_upper = candidate_upper;
+            has_chain_candidate = true;
         }
     }
 
-    return false; // discard the chain
+    if (!has_chain_candidate) {
+        return false;
+    }
+
+    const bool accepted = (best_chain_upper < history_cost) || (best_chain_upper < incumbent_upper - EPSILON);
+    if (!accepted) {
+        return false;
+    }
+
+    *current = *chain_candidate;
+    if (current->upper_cost < incumbent_upper - EPSILON) {
+        leader->reset_chain_length();
+    }
+
+    global_best_upper_cost = std::min(global_best_upper_cost, current->upper_cost);
+    if (current->upper_cost < global_best_upper_cost * low_opt_trigger_margin) {
+        follower->run(current);
+
+        if (current->lower_cost < global_best->lower_cost) {
+            *global_best = *current;
+        }
+    }
+
+    return true;
 }
 
 void Shscs::run_heuristic() {
@@ -113,13 +128,14 @@ void Shscs::run_heuristic() {
     const bool need_iteration_duration = (stop_criteria == 1) || enable_logging;
 
     do {
-        const bool replaced = run_chain_exploration();
+        const double current_cost = current->upper_cost;
+        const long hist_idx = iter % history_length;
+        const double history_cost = history_list[hist_idx];
+        run_chain_exploration(history_cost);
 
-        if (replaced) {
-            idle_iter = 0L;
-        } else {
-            ++idle_iter;
-        }
+        const double candidate_cost = current->upper_cost;
+        idle_iter = candidate_cost >= current_cost ? idle_iter + 1L : 0L;
+        history_list[hist_idx] = std::min(candidate_cost, history_cost);
 
         ++iter;
         ++iter_global;

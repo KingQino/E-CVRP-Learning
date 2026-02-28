@@ -58,12 +58,12 @@
      -exp [0|1]             : Activate experimental mode (default: 0)
      -seed [int]            : Random seed (default: 0)
      -neigh [0|1]           : Neighbourhood exploration type: 0-Single, 1-Sequential (default: 0)
-     -his_len [int]         : LAHC history length (default: 5723)
+     -his_len [int]         : LAHC/SHSCS history length for LA-style acceptance (default: 5723)
      -max_attempts [int]    : max attempts (default: 60)
      -low_margin [double]   : margin is the best upper cost for lower optimisation, >= 1.0 (default: 1.05)
-     -noise_lb [double]     : lower bound of noise range for history list value (default: 0.95)
-     -noise_ub [double]     : upper bound of noise range for history list value (default: 1.05)
-     -max_chain_len [int]   : LAHC maximum chain length for Luby sequence in SHCS (default: 1024)
+     -noise_lb [double]     : lower bound of history-noise initialization (default: 0.95)
+     -noise_ub [double]     : upper bound of history-noise initialization (default: 1.05)
+     -max_chain_len [int]   : SHSCS maximum chain length for Luby sequence (default: 1024)
    /* ===============================================================================*/
    ```
 
