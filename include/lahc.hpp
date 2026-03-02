@@ -7,7 +7,7 @@
 
 #include "case.hpp"
 #include "initializer.hpp"
-#include "leader_single.hpp"
+#include "leader_sequential.hpp"
 #include "follower.hpp"
 #include "individual.hpp"
 #include "heuristic_interface.hpp"
@@ -31,6 +31,7 @@ public:
     Indicators history_list_metrics;            // The statistical info of the history list
     Individual* current;                        // Current solution s
     double global_best_upper_cost;                     // The best upper-level cost found so far
+    std::unique_ptr<Individual> chain_candidate; // Candidate snapshot from SHSCS chain exploration
     std::unique_ptr<Individual> global_best;    // Global best solution found so far
     std::uniform_real_distribution<> history_noise; // history list initialisation noise
     int restart_idx;                            // Current restart index (1-based for logging)
@@ -44,7 +45,7 @@ public:
     long prof_follower_run_calls;
 
     Initializer* initializer;
-    Leader* leader;
+    LeaderSequential* leader;
     Follower* follower;
 
     Lahc(int seed, Case *instance, Preprocessor* preprocessor);

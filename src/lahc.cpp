@@ -19,6 +19,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     history_list = vector<double>(history_length);
     current = nullptr;
     global_best_upper_cost = std::numeric_limits<double>::max();
+    chain_candidate = make_unique<Individual>(instance, preprocessor);
     global_best = make_unique<Individual>(instance, preprocessor);
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
@@ -30,7 +31,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prof_follower_run_calls = 0L;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    leader = new LeaderSingle(random_engine, instance, preprocessor);
+    leader = new LeaderSequential(random_engine, instance, preprocessor);
     follower = new Follower(instance, preprocessor);
 }
 
@@ -108,14 +109,66 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        bool has_moved;
+        bool has_moved = false;
         if (enable_logging) {
             const auto t0 = std::chrono::high_resolution_clock::now();
-            has_moved = leader->neighbourhood_explore(current, history_cost);
+
+            const int chain_length = leader->next_chain_length();
+            leader->start_chain(current);
+
+            bool found_accepted_intermediate = false;
+            double best_accepted_upper = std::numeric_limits<double>::max();
+
+            for (int step = 0; step < chain_length; ++step) {
+                if (!leader->apply_random_operator_step()) continue;
+
+                const double step_upper = leader->working_upper_cost();
+                const bool accepted_by_lahc = (step_upper < history_cost) || (step_upper < current_cost - EPSILON);
+
+                if (accepted_by_lahc && (!found_accepted_intermediate || step_upper < best_accepted_upper - EPSILON)) {
+                    leader->export_working_individual(chain_candidate.get());
+                    best_accepted_upper = step_upper;
+                    found_accepted_intermediate = true;
+                }
+            }
+
+            if (found_accepted_intermediate) {
+                *current = *chain_candidate;
+                has_moved = true;
+                if (current->upper_cost < current_cost - EPSILON) {
+                    leader->reset_chain_length();
+                }
+            }
+
             prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
             ++prof_leader_neigh_calls;
         } else {
-            has_moved = leader->neighbourhood_explore(current, history_cost);
+            const int chain_length = leader->next_chain_length();
+            leader->start_chain(current);
+
+            bool found_accepted_intermediate = false;
+            double best_accepted_upper = std::numeric_limits<double>::max();
+
+            for (int step = 0; step < chain_length; ++step) {
+                if (!leader->apply_random_operator_step()) continue;
+
+                const double step_upper = leader->working_upper_cost();
+                const bool accepted_by_lahc = (step_upper < history_cost) || (step_upper < current_cost - EPSILON);
+
+                if (accepted_by_lahc && (!found_accepted_intermediate || step_upper < best_accepted_upper - EPSILON)) {
+                    leader->export_working_individual(chain_candidate.get());
+                    best_accepted_upper = step_upper;
+                    found_accepted_intermediate = true;
+                }
+            }
+
+            if (found_accepted_intermediate) {
+                *current = *chain_candidate;
+                has_moved = true;
+                if (current->upper_cost < current_cost - EPSILON) {
+                    leader->reset_chain_length();
+                }
+            }
         }
         if (has_moved) num_successful_moves_per_history++;
         double candidate_cost = current->upper_cost;
@@ -323,8 +376,8 @@ void Lahc::save_log_for_profile() const {
     write_profile_row("follower_total", follower_total, prof_follower_run_calls, follower_share);
     log_profile << "\n";
 
-    if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
-        single->write_operator_profile(log_profile);
+    if (const auto* sequential = dynamic_cast<const LeaderSequential*>(leader)) {
+        sequential->write_operator_profile(log_profile);
     }
 
     log_profile.close();
