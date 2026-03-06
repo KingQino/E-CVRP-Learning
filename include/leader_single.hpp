@@ -46,7 +46,21 @@ protected:
     /* ============================ */
     /* Operator selection (table)   */
     std::array<OpFn, kNumOps> ops{};
-    std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
+    std::uniform_int_distribution<int> op_selector; // fallback [0, kNumOps-1]
+    std::uniform_real_distribution<double> dist_unit{0.0, 1.0};
+
+    // Adaptive Pursuit (AP) selector
+    bool enable_ap_selector = true;
+    double ap_alpha = 0.2;
+    double ap_beta = 0.4;
+    double ap_min_prob = 0.03;
+    std::array<double, kNumOps> op_probabilities{};
+    std::array<double, kNumOps> op_quality{};
+
+    void initialise_operator_selector();
+    [[nodiscard]] int select_operator();
+    void update_operator_selector(int op, double reward);
+    [[nodiscard]] static double compute_reward(double old_cost, double new_cost, bool has_moved);
 
     bool op_relocate_intra();
     bool op_relocate_inter();

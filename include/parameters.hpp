@@ -33,6 +33,12 @@ struct Parameters {
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
+    // Hyper-heuristic parameters (for LAHC / LeaderSingle)
+    bool enable_ap_selector;            // Enable Adaptive Pursuit operator selection
+    double ap_alpha;                    // Learning rate for operator quality update
+    double ap_beta;                     // Probability pursuit rate
+    double ap_min_prob;                 // Minimum exploration probability per operator
+
     // Constructor: Initializes default values
     Parameters() :
             algorithm(Algorithm::LAHC),
@@ -50,6 +56,11 @@ struct Parameters {
         noise_lb = 0.95;
         noise_ub = 1.05;
         max_chain_length = 1024;
+
+        enable_ap_selector = true;
+        ap_alpha = 0.2;
+        ap_beta = 0.4;
+        ap_min_prob = 0.03;
     }
 };
 

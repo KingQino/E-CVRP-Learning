@@ -3,8 +3,10 @@
 //
 
 #include "leader_single.hpp"
+#include <algorithm>
 #include <chrono>
 #include <iomanip>
+#include <numeric>
 
 LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
@@ -12,6 +14,10 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
 
     this->max_attempts = preprocessor->params.max_attempts;
     this->enable_op_profile = preprocessor->params.enable_logging;
+    this->enable_ap_selector = preprocessor->params.enable_ap_selector;
+    this->ap_alpha = std::clamp(preprocessor->params.ap_alpha, 0.0, 1.0);
+    this->ap_beta = std::clamp(preprocessor->params.ap_beta, 0.0, 1.0);
+    this->ap_min_prob = std::clamp(preprocessor->params.ap_min_prob, 0.0, 1.0 / static_cast<double>(kNumOps));
 
     ops = {
         &LeaderSingle::op_relocate_intra,
@@ -23,6 +29,100 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
         &LeaderSingle::op_2opt_inter_h2t,
         &LeaderSingle::op_relocate_inter_empty
     };
+
+    initialise_operator_selector();
+}
+
+void LeaderSingle::initialise_operator_selector() {
+    op_probabilities.fill(1.0 / static_cast<double>(kNumOps));
+    op_quality.fill(1.0);
+}
+
+int LeaderSingle::select_operator() {
+    if (!enable_ap_selector) {
+        return op_selector(random_engine);
+    }
+
+    const double pick = dist_unit(random_engine);
+    double cumulative = 0.0;
+    for (int op = 0; op < kNumOps; ++op) {
+        cumulative += op_probabilities[op];
+        if (pick <= cumulative) {
+            return op;
+        }
+    }
+
+    return kNumOps - 1;
+}
+
+void LeaderSingle::update_operator_selector(const int op, double reward) {
+    if (!enable_ap_selector || op < 0 || op >= kNumOps) {
+        return;
+    }
+
+    constexpr double kQualityFloor = 1e-12;
+    constexpr double kTieTol = 1e-12;
+
+    reward = std::max(0.0, reward);
+    op_quality[op] = (1.0 - ap_alpha) * op_quality[op] + ap_alpha * reward;
+    op_quality[op] = std::max(op_quality[op], kQualityFloor);
+
+    // If all qualities collapse to near-zero, reinitialize to avoid numerical underflow
+    // and deterministic tie bias toward the first operator.
+    const double max_quality = *std::max_element(op_quality.begin(), op_quality.end());
+    if (max_quality <= 10.0 * kQualityFloor) {
+        initialise_operator_selector();
+        return;
+    }
+
+    // Select the best operator under current quality estimates.
+    // When multiple operators tie, choose one uniformly at random.
+    std::array<int, kNumOps> best_candidates{};
+    int candidate_count = 0;
+    for (int i = 0; i < kNumOps; ++i) {
+        if (std::abs(op_quality[i] - max_quality) <= kTieTol) {
+            best_candidates[candidate_count++] = i;
+        }
+    }
+    int best_op = best_candidates[0];
+    if (candidate_count > 1) {
+        std::uniform_int_distribution<int> dist_best(0, candidate_count - 1);
+        best_op = best_candidates[dist_best(random_engine)];
+    }
+
+    const double p_max = 1.0 - static_cast<double>(kNumOps - 1) * ap_min_prob;
+    if (p_max <= 0.0) {
+        op_probabilities.fill(1.0 / static_cast<double>(kNumOps));
+        return;
+    }
+
+    // Adaptive Pursuit:
+    // best operator -> move toward p_max; all others -> move toward p_min.
+    for (int i = 0; i < kNumOps; ++i) {
+        const double target = (i == best_op) ? p_max : ap_min_prob;
+        op_probabilities[i] += ap_beta * (target - op_probabilities[i]);
+    }
+
+    // normalize once to avoid floating drift
+    const double prob_sum = std::accumulate(op_probabilities.begin(), op_probabilities.end(), 0.0);
+    if (prob_sum > 0.0) {
+        for (double& p : op_probabilities) {
+            p /= prob_sum;
+        }
+    } else {
+        op_probabilities.fill(1.0 / static_cast<double>(kNumOps));
+    }
+}
+
+double LeaderSingle::compute_reward(const double old_cost, const double new_cost, const bool has_moved) {
+    if (!has_moved) return 0.0;
+
+    // Base reward for accepted move + bonus for strict improvement.
+    double reward = 1.0;
+    if (new_cost < old_cost - EPSILON) {
+        reward += (old_cost - new_cost) / std::max(std::abs(old_cost), 1.0);
+    }
+    return reward;
 }
 
 // random walk
@@ -30,7 +130,8 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
     load_individual(ind);
     history_cost = history_val;
 
-    const int op = op_selector(random_engine);
+    const int op = select_operator();
+    const double old_cost = upper_cost;
     bool has_moved;
     if (enable_op_profile) {
         const auto t0 = std::chrono::high_resolution_clock::now();
@@ -41,6 +142,8 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
     } else {
         has_moved = (this->*ops[op])();
     }
+
+    update_operator_selector(op, compute_reward(old_cost, upper_cost, has_moved));
 
     if (has_moved) export_individual(ind);
     return has_moved;
@@ -56,8 +159,10 @@ void LeaderSingle::write_operator_profile(std::ostream& os) const {
        << std::setw(16) << "accept_rate(%)"
        << std::setw(14) << "time_sec"
        << std::setw(16) << "avg_us/call"
+       << std::setw(12) << "ap_prob(%)"
+       << std::setw(12) << "quality"
        << "\n";
-    os << std::string(90, '-') << "\n";
+    os << std::string(114, '-') << "\n";
 
     for (int op = 0; op < kNumOps; ++op) {
         const long calls = op_call_counts[op];
@@ -72,6 +177,9 @@ void LeaderSingle::write_operator_profile(std::ostream& os) const {
            << std::setw(16) << std::fixed << std::setprecision(3) << accept_rate_pct
            << std::setw(14) << std::fixed << std::setprecision(6) << op_time_sec[op]
            << std::setw(16) << std::fixed << std::setprecision(3) << avg_us_per_call
+           << std::setw(12) << std::fixed << std::setprecision(3) << (op_probabilities[op] * 100.0)
+           << std::setw(12) << std::fixed << std::setprecision(3) << op_quality[op]
+           << std::defaultfloat
            << "\n";
     }
 }

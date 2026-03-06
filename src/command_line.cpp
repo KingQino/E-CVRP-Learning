@@ -62,6 +62,10 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
+        params.enable_ap_selector = get_bool("ap", params.enable_ap_selector);
+        params.ap_alpha = get_double("ap_alpha", params.ap_alpha);
+        params.ap_beta = get_double("ap_beta", params.ap_beta);
+        params.ap_min_prob = get_double("ap_pmin", params.ap_min_prob);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -90,7 +94,11 @@ void CommandLine::display_help() {
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
-              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
+              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n"
+              << "  -ap [0|1]                    : LAHC use Adaptive Pursuit for operator selection (default: 1)\n"
+              << "  -ap_alpha [double]           : LAHC AP quality learning rate in [0,1] (default: 0.2)\n"
+              << "  -ap_beta [double]            : LAHC AP pursuit rate in [0,1] (default: 0.4)\n"
+              << "  -ap_pmin [double]            : LAHC AP min probability per operator (default: 0.03)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
