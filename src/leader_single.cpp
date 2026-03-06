@@ -3,8 +3,10 @@
 //
 
 #include "leader_single.hpp"
+#include <algorithm>
 #include <chrono>
 #include <iomanip>
+#include <numeric>
 
 LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
@@ -12,6 +14,9 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
 
     this->max_attempts = preprocessor->params.max_attempts;
     this->enable_op_profile = preprocessor->params.enable_logging;
+    this->enable_pm_selector = preprocessor->params.enable_pm_selector;
+    this->pm_alpha = std::clamp(preprocessor->params.pm_alpha, 0.0, 1.0);
+    this->pm_min_prob = std::clamp(preprocessor->params.pm_min_prob, 0.0, 1.0 / static_cast<double>(kNumOps));
 
     ops = {
         &LeaderSingle::op_relocate_intra,
@@ -23,6 +28,75 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
         &LeaderSingle::op_2opt_inter_h2t,
         &LeaderSingle::op_relocate_inter_empty
     };
+
+    initialise_operator_selector();
+}
+
+void LeaderSingle::initialise_operator_selector() {
+    op_probabilities.fill(1.0 / static_cast<double>(kNumOps));
+    op_quality.fill(1.0);
+}
+
+int LeaderSingle::select_operator() {
+    if (!enable_pm_selector) {
+        return op_selector(random_engine);
+    }
+
+    const double pick = dist_unit(random_engine);
+    double cumulative = 0.0;
+    for (int op = 0; op < kNumOps; ++op) {
+        cumulative += op_probabilities[op];
+        if (pick <= cumulative) {
+            return op;
+        }
+    }
+
+    return kNumOps - 1;
+}
+
+void LeaderSingle::update_operator_selector(const int op, double reward) {
+    if (!enable_pm_selector || op < 0 || op >= kNumOps) {
+        return;
+    }
+
+    reward = std::max(0.0, reward);
+    op_quality[op] = (1.0 - pm_alpha) * op_quality[op] + pm_alpha * reward;
+
+    const double quality_sum = std::accumulate(op_quality.begin(), op_quality.end(), 0.0);
+    if (quality_sum <= EPSILON) {
+        op_probabilities.fill(1.0 / static_cast<double>(kNumOps));
+        return;
+    }
+
+    const double remaining = 1.0 - pm_min_prob * static_cast<double>(kNumOps);
+    if (remaining <= 0.0) {
+        op_probabilities.fill(1.0 / static_cast<double>(kNumOps));
+        return;
+    }
+
+    for (int i = 0; i < kNumOps; ++i) {
+        const double normalized_quality = op_quality[i] / quality_sum;
+        op_probabilities[i] = pm_min_prob + remaining * normalized_quality;
+    }
+
+    // normalize once to avoid floating drift
+    const double prob_sum = std::accumulate(op_probabilities.begin(), op_probabilities.end(), 0.0);
+    if (prob_sum > 0.0) {
+        for (double& p : op_probabilities) {
+            p /= prob_sum;
+        }
+    }
+}
+
+double LeaderSingle::compute_reward(const double old_cost, const double new_cost, const bool has_moved) {
+    if (!has_moved) return 0.0;
+
+    // Base reward for a feasible accepted move + bonus for objective improvement.
+    double reward = 1.0;
+    if (new_cost < old_cost - EPSILON) {
+        reward += (old_cost - new_cost) / std::max(std::abs(old_cost), 1.0);
+    }
+    return reward;
 }
 
 // random walk
@@ -30,7 +104,8 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
     load_individual(ind);
     history_cost = history_val;
 
-    const int op = op_selector(random_engine);
+    const int op = select_operator();
+    const double old_cost = upper_cost;
     bool has_moved;
     if (enable_op_profile) {
         const auto t0 = std::chrono::high_resolution_clock::now();
@@ -41,6 +116,8 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
     } else {
         has_moved = (this->*ops[op])();
     }
+
+    update_operator_selector(op, compute_reward(old_cost, upper_cost, has_moved));
 
     if (has_moved) export_individual(ind);
     return has_moved;
@@ -56,8 +133,10 @@ void LeaderSingle::write_operator_profile(std::ostream& os) const {
        << std::setw(16) << "accept_rate(%)"
        << std::setw(14) << "time_sec"
        << std::setw(16) << "avg_us/call"
+       << std::setw(12) << "pm_prob(%)"
+       << std::setw(12) << "quality"
        << "\n";
-    os << std::string(90, '-') << "\n";
+    os << std::string(114, '-') << "\n";
 
     for (int op = 0; op < kNumOps; ++op) {
         const long calls = op_call_counts[op];
@@ -72,6 +151,8 @@ void LeaderSingle::write_operator_profile(std::ostream& os) const {
            << std::setw(16) << std::fixed << std::setprecision(3) << accept_rate_pct
            << std::setw(14) << std::fixed << std::setprecision(6) << op_time_sec[op]
            << std::setw(16) << std::fixed << std::setprecision(3) << avg_us_per_call
+           << std::setw(12) << std::fixed << std::setprecision(3) << (op_probabilities[op] * 100.0)
+           << std::setw(12) << std::fixed << std::setprecision(3) << op_quality[op]
            << "\n";
     }
 }

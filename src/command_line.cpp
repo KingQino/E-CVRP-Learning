@@ -62,6 +62,9 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
+        params.enable_pm_selector = get_bool("pm", params.enable_pm_selector);
+        params.pm_alpha = get_double("pm_alpha", params.pm_alpha);
+        params.pm_min_prob = get_double("pm_pmin", params.pm_min_prob);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -90,7 +93,10 @@ void CommandLine::display_help() {
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
-              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
+              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n"
+              << "  -pm [0|1]                    : LAHC use Probability Matching for operator selection (default: 1)\n"
+              << "  -pm_alpha [double]           : LAHC PM learning rate in [0,1] (default: 0.2)\n"
+              << "  -pm_pmin [double]            : LAHC PM min probability per operator (default: 0.03)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
