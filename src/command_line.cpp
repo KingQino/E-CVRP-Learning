@@ -62,6 +62,11 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
+        params.mab_mode = get_int("mab", params.mab_mode);
+        params.mab_c = get_double("mab_c", params.mab_c);
+        params.mab_gamma = get_double("mab_gamma", params.mab_gamma);
+        params.ph_delta = get_double("ph_delta", params.ph_delta);
+        params.ph_lambda = get_double("ph_lambda", params.ph_lambda);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -90,7 +95,12 @@ void CommandLine::display_help() {
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
-              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
+              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n"
+              << "  -mab [0|1|2]                 : LAHC operator selector, 0:uniform, 1:UCB1, 2:Dynamic-UCB+PH (default: 1)\n"
+              << "  -mab_c [double]              : LAHC UCB exploration coefficient (default: 1.0)\n"
+              << "  -mab_gamma [double]          : LAHC Dynamic-UCB discount factor in (0,1] (default: 0.995)\n"
+              << "  -ph_delta [double]           : LAHC Page-Hinkley tolerance (mode=2) (default: 0.01)\n"
+              << "  -ph_lambda [double]          : LAHC Page-Hinkley threshold (mode=2) (default: 5.0)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 

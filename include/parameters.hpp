@@ -33,6 +33,13 @@ struct Parameters {
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
+    // Hyper-heuristic parameters (for LAHC / LeaderSingle)
+    int mab_mode;                       // 0: uniform random, 1: UCB1, 2: Dynamic-UCB + Page-Hinkley
+    double mab_c;                       // UCB exploration coefficient
+    double mab_gamma;                   // Discount factor for Dynamic-UCB (mode=2)
+    double ph_delta;                    // Page-Hinkley drift tolerance
+    double ph_lambda;                   // Page-Hinkley threshold
+
     // Constructor: Initializes default values
     Parameters() :
             algorithm(Algorithm::LAHC),
@@ -50,6 +57,12 @@ struct Parameters {
         noise_lb = 0.95;
         noise_ub = 1.05;
         max_chain_length = 1024;
+
+        mab_mode = 1;      // UCB1 by default
+        mab_c = 1.0;
+        mab_gamma = 0.995;
+        ph_delta = 0.01;
+        ph_lambda = 5.0;
     }
 };
 

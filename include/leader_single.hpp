@@ -46,7 +46,34 @@ protected:
     /* ============================ */
     /* Operator selection (table)   */
     std::array<OpFn, kNumOps> ops{};
-    std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
+    std::uniform_int_distribution<int> op_selector; // fallback [0, kNumOps-1]
+
+    // MAB selector
+    // 0: uniform random, 1: UCB1, 2: Dynamic-UCB + Page-Hinkley reset
+    int mab_mode = 0;
+    double mab_c = 1.0;
+    double mab_gamma = 0.995;
+    double ph_delta = 0.01;
+    double ph_lambda = 5.0;
+
+    std::array<double, kNumOps> bandit_counts{};
+    std::array<double, kNumOps> bandit_reward_sums{};
+    std::array<double, kNumOps> bandit_last_scores{};
+    uint64_t bandit_total_pulls = 0;
+    long bandit_reset_count = 0;
+
+    // Page-Hinkley state (for mode=2)
+    double ph_mean_reward = 0.0;
+    double ph_cumulative = 0.0;
+    double ph_min_cumulative = 0.0;
+    uint64_t ph_num_updates = 0;
+
+    void initialise_operator_selector();
+    [[nodiscard]] int select_operator();
+    void update_operator_selector(int op, double reward);
+    [[nodiscard]] static double compute_reward(double old_cost, double new_cost, bool has_moved);
+    void reset_bandit_statistics();
+    [[nodiscard]] bool page_hinkley_trigger(double reward);
 
     bool op_relocate_intra();
     bool op_relocate_inter();

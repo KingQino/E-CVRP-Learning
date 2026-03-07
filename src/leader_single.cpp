@@ -3,8 +3,12 @@
 //
 
 #include "leader_single.hpp"
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iomanip>
+#include <limits>
+#include <numeric>
 
 LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
@@ -12,6 +16,11 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
 
     this->max_attempts = preprocessor->params.max_attempts;
     this->enable_op_profile = preprocessor->params.enable_logging;
+    this->mab_mode = std::clamp(preprocessor->params.mab_mode, 0, 2);
+    this->mab_c = std::max(0.0, preprocessor->params.mab_c);
+    this->mab_gamma = std::clamp(preprocessor->params.mab_gamma, 1e-6, 1.0);
+    this->ph_delta = std::max(0.0, preprocessor->params.ph_delta);
+    this->ph_lambda = std::max(0.0, preprocessor->params.ph_lambda);
 
     ops = {
         &LeaderSingle::op_relocate_intra,
@@ -23,6 +32,120 @@ LeaderSingle::LeaderSingle(std::mt19937& engine, Case *instance, Preprocessor *p
         &LeaderSingle::op_2opt_inter_h2t,
         &LeaderSingle::op_relocate_inter_empty
     };
+
+    initialise_operator_selector();
+}
+
+void LeaderSingle::reset_bandit_statistics() {
+    bandit_counts.fill(0.0);
+    bandit_reward_sums.fill(0.0);
+    bandit_last_scores.fill(0.0);
+    bandit_total_pulls = 0;
+
+    ph_mean_reward = 0.0;
+    ph_cumulative = 0.0;
+    ph_min_cumulative = 0.0;
+    ph_num_updates = 0;
+}
+
+void LeaderSingle::initialise_operator_selector() {
+    reset_bandit_statistics();
+}
+
+int LeaderSingle::select_operator() {
+    if (mab_mode == 0) {
+        return op_selector(random_engine);
+    }
+
+    // Warm-up: pull each arm at least once after each (re)initialization.
+    if (bandit_total_pulls < static_cast<uint64_t>(kNumOps)) {
+        return static_cast<int>(bandit_total_pulls);
+    }
+
+    const double total_count = std::accumulate(bandit_counts.begin(), bandit_counts.end(), 0.0);
+    if (total_count <= EPSILON) {
+        return op_selector(random_engine);
+    }
+
+    constexpr double kTieTol = 1e-12;
+    std::array<int, kNumOps> best_candidates{};
+    int candidate_count = 0;
+    double best_score = -std::numeric_limits<double>::infinity();
+
+    for (int op = 0; op < kNumOps; ++op) {
+        const double pulls = std::max(bandit_counts[op], 1e-12);
+        const double mean_reward = bandit_reward_sums[op] / pulls;
+        const double exploration = mab_c * std::sqrt(std::log(total_count + 1.0) / pulls);
+        const double score = mean_reward + exploration;
+        bandit_last_scores[op] = score;
+
+        if (score > best_score + kTieTol) {
+            best_score = score;
+            candidate_count = 0;
+            best_candidates[candidate_count++] = op;
+        } else if (std::abs(score - best_score) <= kTieTol) {
+            best_candidates[candidate_count++] = op;
+        }
+    }
+
+    if (candidate_count == 1) {
+        return best_candidates[0];
+    }
+
+    std::uniform_int_distribution<int> tie_pick(0, candidate_count - 1);
+    return best_candidates[tie_pick(random_engine)];
+}
+
+bool LeaderSingle::page_hinkley_trigger(const double reward) {
+    ++ph_num_updates;
+
+    if (ph_num_updates == 1) {
+        ph_mean_reward = reward;
+        ph_cumulative = 0.0;
+        ph_min_cumulative = 0.0;
+        return false;
+    }
+
+    ph_mean_reward += (reward - ph_mean_reward) / static_cast<double>(ph_num_updates);
+    ph_cumulative += reward - ph_mean_reward - ph_delta;
+    ph_min_cumulative = std::min(ph_min_cumulative, ph_cumulative);
+
+    return (ph_cumulative - ph_min_cumulative) > ph_lambda;
+}
+
+void LeaderSingle::update_operator_selector(const int op, double reward) {
+    if (mab_mode == 0 || op < 0 || op >= kNumOps) {
+        return;
+    }
+
+    reward = std::max(0.0, reward);
+
+    if (mab_mode == 2) {
+        for (int i = 0; i < kNumOps; ++i) {
+            bandit_counts[i] *= mab_gamma;
+            bandit_reward_sums[i] *= mab_gamma;
+        }
+    }
+
+    bandit_counts[op] += 1.0;
+    bandit_reward_sums[op] += reward;
+    ++bandit_total_pulls;
+
+    if (mab_mode == 2 && page_hinkley_trigger(reward)) {
+        reset_bandit_statistics();
+        ++bandit_reset_count;
+    }
+}
+
+double LeaderSingle::compute_reward(const double old_cost, const double new_cost, const bool has_moved) {
+    if (!has_moved) return 0.0;
+
+    // Base reward for accepted move + bonus for strict objective improvement.
+    double reward = 1.0;
+    if (new_cost < old_cost - EPSILON) {
+        reward += (old_cost - new_cost) / std::max(std::abs(old_cost), 1.0);
+    }
+    return reward;
 }
 
 // random walk
@@ -30,7 +153,8 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
     load_individual(ind);
     history_cost = history_val;
 
-    const int op = op_selector(random_engine);
+    const int op = select_operator();
+    const double old_cost = upper_cost;
     bool has_moved;
     if (enable_op_profile) {
         const auto t0 = std::chrono::high_resolution_clock::now();
@@ -42,12 +166,18 @@ bool LeaderSingle::neighbourhood_explore(Individual* ind, const double &history_
         has_moved = (this->*ops[op])();
     }
 
+    update_operator_selector(op, compute_reward(old_cost, upper_cost, has_moved));
+
     if (has_moved) export_individual(ind);
     return has_moved;
 }
 
 void LeaderSingle::write_operator_profile(std::ostream& os) const {
     os << "leader_single_operator_profile\n";
+    os << "bandit_mode=" << mab_mode << " (0=uniform,1=ucb1,2=dynamic_ucb_ph)\n";
+    if (mab_mode == 2) {
+        os << "bandit_resets=" << bandit_reset_count << "\n";
+    }
     os << std::left
        << std::setw(24) << "operator"
        << std::right
@@ -56,14 +186,20 @@ void LeaderSingle::write_operator_profile(std::ostream& os) const {
        << std::setw(16) << "accept_rate(%)"
        << std::setw(14) << "time_sec"
        << std::setw(16) << "avg_us/call"
+       << std::setw(10) << "pulls"
+       << std::setw(14) << "mean_reward"
+       << std::setw(14) << "ucb_score"
        << "\n";
-    os << std::string(90, '-') << "\n";
+    os << std::string(128, '-') << "\n";
 
     for (int op = 0; op < kNumOps; ++op) {
         const long calls = op_call_counts[op];
         const long accepts = op_accept_counts[op];
         const double accept_rate_pct = calls > 0 ? (100.0 * static_cast<double>(accepts) / static_cast<double>(calls)) : 0.0;
         const double avg_us_per_call = calls > 0 ? (1e6 * op_time_sec[op] / static_cast<double>(calls)) : 0.0;
+        const double pulls = bandit_counts[op];
+        const double mean_reward = pulls > 0.0 ? (bandit_reward_sums[op] / pulls) : 0.0;
+        const double score = bandit_last_scores[op];
 
         os << std::left << std::setw(24) << kOpLabels[op]
            << std::right
@@ -72,6 +208,9 @@ void LeaderSingle::write_operator_profile(std::ostream& os) const {
            << std::setw(16) << std::fixed << std::setprecision(3) << accept_rate_pct
            << std::setw(14) << std::fixed << std::setprecision(6) << op_time_sec[op]
            << std::setw(16) << std::fixed << std::setprecision(3) << avg_us_per_call
+           << std::setw(10) << std::fixed << std::setprecision(2) << pulls
+           << std::setw(14) << std::fixed << std::setprecision(6) << mean_reward
+           << std::setw(14) << std::fixed << std::setprecision(6) << score
            << "\n";
     }
 }
