@@ -10,6 +10,8 @@
 #define LEADER_SINGLE_HPP
 
 #include "leader.hpp"
+#include <cstdint>
+#include <vector>
 
 using Param = std::uniform_int_distribution<int>::param_type;
 
@@ -47,6 +49,40 @@ protected:
     /* Operator selection (table)   */
     std::array<OpFn, kNumOps> ops{};
     std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
+
+    // Hyper-heuristic selector
+    // 0: uniform random, 1: Q-learning (tabular)
+    int hh_mode = 0;
+    double ql_alpha = 0.10;
+    double ql_gamma = 0.95;
+    double ql_eps_init = 0.20;
+    double ql_eps_min = 0.02;
+    double ql_eps_decay = 0.99995;
+    int ql_window = 200;
+    double ql_epsilon = 0.20;
+
+    static constexpr int kStageBins = 5;
+    static constexpr int kGapBins = 4;
+    static constexpr int kSuccBins = 4;
+    static constexpr int kNumStates = kStageBins * kGapBins * kSuccBins;
+
+    std::array<std::array<double, kNumOps>, kNumStates> q_table{};
+    std::array<long, kNumOps> q_pull_counts{};
+    std::array<double, kNumOps> q_reward_sums{};
+    std::array<double, kNumOps> q_last_values{};
+
+    std::vector<uint8_t> q_recent_success{};
+    int q_recent_head = 0;
+    int q_recent_size = 0;
+    int q_recent_sum = 0;
+
+    void initialise_operator_selector();
+    [[nodiscard]] int compute_rl_state() const;
+    [[nodiscard]] int select_operator(int state);
+    [[nodiscard]] int select_qlearning_action(int state);
+    void update_operator_selector(int state, int op, double reward, int next_state);
+    [[nodiscard]] static double compute_reward(double old_cost, double new_cost, bool has_moved);
+    void push_recent_success(bool has_moved);
 
     bool op_relocate_intra();
     bool op_relocate_inter();

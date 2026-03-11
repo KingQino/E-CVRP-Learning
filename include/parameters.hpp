@@ -33,6 +33,15 @@ struct Parameters {
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
+    // Hyper-heuristic parameters (for LAHC / LeaderSingle)
+    int hh_mode;                        // 0: uniform random, 1: Q-learning
+    double ql_alpha;                    // Q-learning learning rate
+    double ql_gamma;                    // Q-learning discount factor
+    double ql_eps_init;                 // epsilon-greedy initial epsilon
+    double ql_eps_min;                  // epsilon-greedy minimum epsilon
+    double ql_eps_decay;                // epsilon decay per step
+    int ql_window;                      // rolling window size for success-rate state feature
+
     // Constructor: Initializes default values
     Parameters() :
             algorithm(Algorithm::LAHC),
@@ -50,6 +59,14 @@ struct Parameters {
         noise_lb = 0.95;
         noise_ub = 1.05;
         max_chain_length = 1024;
+
+        hh_mode = 0;
+        ql_alpha = 0.10;
+        ql_gamma = 0.95;
+        ql_eps_init = 0.20;
+        ql_eps_min = 0.02;
+        ql_eps_decay = 0.99995;
+        ql_window = 200;
     }
 };
 

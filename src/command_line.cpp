@@ -62,6 +62,13 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
+        params.hh_mode = get_int("hh", params.hh_mode);
+        params.ql_alpha = get_double("ql_alpha", params.ql_alpha);
+        params.ql_gamma = get_double("ql_gamma", params.ql_gamma);
+        params.ql_eps_init = get_double("ql_eps0", params.ql_eps_init);
+        params.ql_eps_min = get_double("ql_eps_min", params.ql_eps_min);
+        params.ql_eps_decay = get_double("ql_eps_decay", params.ql_eps_decay);
+        params.ql_window = get_int("ql_window", params.ql_window);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -90,7 +97,14 @@ void CommandLine::display_help() {
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
-              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
+              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n"
+              << "  -hh [0|1]                    : LAHC operator selector, 0:uniform, 1:q-learning (default: 0)\n"
+              << "  -ql_alpha [double]           : Q-learning learning rate in [0,1] (default: 0.10)\n"
+              << "  -ql_gamma [double]           : Q-learning discount factor in [0,1] (default: 0.95)\n"
+              << "  -ql_eps0 [double]            : Q-learning initial epsilon, >=0 (default: 0.20)\n"
+              << "  -ql_eps_min [double]         : Q-learning minimum epsilon, >=0 (default: 0.02)\n"
+              << "  -ql_eps_decay [double]       : Q-learning epsilon decay in [0,1] (default: 0.99995)\n"
+              << "  -ql_window [int]             : Q-learning success-rate window, >=1 (default: 200)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
