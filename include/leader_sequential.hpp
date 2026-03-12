@@ -54,6 +54,7 @@ public:
     // Step-wise API for external sequential algorithms (e.g., SHSCS).
     void start_chain(const Individual* ind);
     bool apply_random_operator_step();
+    bool apply_random_operator_step_no_cost();
     void export_working_individual(Individual* ind);
     [[nodiscard]] double working_upper_cost() const noexcept { return v_upper_cost; }
     [[nodiscard]] int next_chain_length();
@@ -128,6 +129,19 @@ protected:
     bool node_relocate_to_empty_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
 
     /* ============================ */
+    /* No-cost peer operators       */
+    bool node_relocate_intra_direct_on(int* route, int length);
+    bool node_swap_intra_direct_on(int* route, int length);
+    bool two_opt_intra_direct_on(int* route, int length);
+
+    bool node_relocate_inter_direct_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+    bool node_swap_inter_direct_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+    bool two_opt_inter_h2h_direct_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+    bool two_opt_inter_h2t_direct_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+
+    bool node_relocate_to_empty_direct_on(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
+
+    /* ============================ */
     /* Operator set + selection      */
     static constexpr int kNumIntraNeigh = 3;
     static constexpr int kNumInterNeigh = 4;
@@ -145,6 +159,7 @@ protected:
     };
 
     std::array<OpFn, kNumOps> ops{};
+    std::array<OpFn, kNumOps> ops_no_cost{};
     std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
     bool enable_op_profile = false;
     std::array<double, kNumOps> op_time_sec{};
@@ -159,6 +174,15 @@ protected:
     bool op_2opt_inter_h2h();
     bool op_2opt_inter_h2t();
     bool op_relocate_inter_empty();
+
+    bool op_relocate_intra_no_cost();
+    bool op_relocate_inter_no_cost();
+    bool op_swap_intra_no_cost();
+    bool op_swap_inter_no_cost();
+    bool op_2opt_intra_no_cost();
+    bool op_2opt_inter_h2h_no_cost();
+    bool op_2opt_inter_h2t_no_cost();
+    bool op_relocate_inter_empty_no_cost();
 
     void materialize_working_solution(Individual* ind);
 
