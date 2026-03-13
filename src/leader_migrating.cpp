@@ -12,7 +12,6 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
     : Leader(engine, instance, preprocessor),
       op_selector(0, kNumOps - 1) {
 
-    this->max_attempts = preprocessor->params.max_attempts;
     this->enable_op_profile = preprocessor->params.enable_logging;
 
     ops = {
@@ -166,51 +165,31 @@ bool LeaderMigrating::op_relocate_inter_empty() {
 bool LeaderMigrating::perform_intra_move(const IntraMemFn fn) {
     if (w_num_routes < 1) return false;
 
-    bool is_moved = false;
-    int search_depth = 0;
-
     dist_route.param(Param(0, w_num_routes - 1));
-    while (!is_moved && search_depth < max_attempts) {
-        const int r = dist_route(random_engine);
-        ensure_writable(r);
+    const int r = dist_route(random_engine);
+    ensure_writable(r);
 
-        is_moved = (this->*fn)(w_routes[r], w_num_nodes_per_route[r], AcceptRule::Late);
-        search_depth++;
-    }
-
-    return is_moved;
+    return (this->*fn)(w_routes[r], w_num_nodes_per_route[r], AcceptRule::Late);
 }
 
 bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
     if (w_num_routes <= 1) return false;
 
-    bool is_moved = false;
-    int search_depth = 0;
+    dist_route.param(Param(0, w_num_routes - 1));
+    const int r1 = dist_route(random_engine);
+    int r2;
+    do {
+        r2 = dist_route(random_engine);
+    } while (r1 == r2);
 
-    auto set_route_dist_param = [&](){
-        dist_route.param(Param(0, w_num_routes - 1));
-    };
-    set_route_dist_param();
+    ensure_writable(r1);
+    ensure_writable(r2);
 
-    while (!is_moved && search_depth < max_attempts) {
-        const int r1 = dist_route(random_engine);
-        int r2;
-        do {
-            r2 = dist_route(random_engine);
-        } while (r1 == r2);
+    const bool is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
+        w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
 
-        ensure_writable(r1);
-        ensure_writable(r2);
-
-        is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
-                            w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
-
-        if (is_moved) {
-            clean_empty_routes(r1, r2);
-            set_route_dist_param();
-        }
-
-        search_depth++;
+    if (is_moved) {
+        clean_empty_routes(r1, r2);
     }
 
     return is_moved;
@@ -219,24 +198,17 @@ bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
 bool LeaderMigrating::perform_inter_move_with_empty_route(const InterMemFn fn) {
     if (w_num_routes < 1 || w_num_routes >= route_cap) return false;
 
-    bool is_moved = false;
-    int search_depth = 0;
+    dist_route.param(Param(0, w_num_routes - 1));
+    const int r1 = dist_route(random_engine);
+    const int r2 = w_num_routes;
 
-    while (!is_moved && search_depth < max_attempts) {
-        dist_route.param(Param(0, w_num_routes - 1));
-        const int r1 = dist_route(random_engine);
-        const int r2 = w_num_routes;
+    ensure_writable(r1);
+    ensure_empty_writable(r2);
 
-        ensure_writable(r1);
-        ensure_empty_writable(r2);
+    const bool is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
+        w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
 
-        is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
-            w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
-
-        if (is_moved) w_num_routes++;
-
-        search_depth++;
-    }
+    if (is_moved) w_num_routes++;
 
     return is_moved;
 }

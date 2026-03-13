@@ -19,8 +19,6 @@ public:
     bool neighbourhood_explore(Individual* ind, const double& history_val) override;
     void write_operator_profile(std::ostream& os) const;
 
-    int max_attempts = 0;
-
 protected:
     inline void ensure_writable(const int r) {
         if (touched[r] == 0) {
