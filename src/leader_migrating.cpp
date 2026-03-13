@@ -13,6 +13,8 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
       op_selector(0, kNumOps - 1) {
 
     this->enable_op_profile = preprocessor->params.enable_logging;
+    this->luby_iter = 1;
+    this->max_chain_len = preprocessor->params.max_chain_length;
 
     ops = {
         &LeaderMigrating::op_relocate_intra,
@@ -76,24 +78,35 @@ bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &histo
         w_routes[r] = routes[r];
     }
 
-    const int op = op_selector(random_engine);
-    bool has_moved = false;
-    if (enable_op_profile) {
-        const auto t0 = std::chrono::high_resolution_clock::now();
-        has_moved = (this->*ops[op])();
-        op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-        ++op_call_counts[op];
-    } else {
-        has_moved = (this->*ops[op])();
+    bool has_any_moved = false;
+    int last_moved_op = -1;
+
+    const int chain_length = next_luby_length();
+    for (int step = 0; step < chain_length; ++step) {
+        const int op = op_selector(random_engine);
+        bool has_moved = false;
+        if (enable_op_profile) {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            has_moved = (this->*ops[op])();
+            op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+            ++op_call_counts[op];
+        } else {
+            has_moved = (this->*ops[op])();
+        }
+
+        if (has_moved) {
+            has_any_moved = true;
+            last_moved_op = op;
+        }
     }
 
-    if (!has_moved) return false;
+    if (!has_any_moved) return false;
 
     const double change = w_upper_cost - upper_cost;
     if (!accept(AcceptRule::Late, change)) return false;
 
     materialize_working_solution(ind);
-    if (enable_op_profile) ++op_accept_counts[op];
+    if (enable_op_profile && last_moved_op >= 0) ++op_accept_counts[last_moved_op];
     return true;
 }
 
@@ -884,4 +897,24 @@ bool LeaderMigrating::node_relocate_inter_with_empty_route_direct(int *route1, i
     loading2 += instance->get_customer_demand_(x);
 
     return true;
+}
+
+int LeaderMigrating::luby_value_u64(uint64_t i) noexcept {
+    while (true) {
+        uint64_t k = 1;
+        while (((static_cast<uint64_t>(1) << k) - 1) < i) ++k;
+
+        const uint64_t m = (static_cast<uint64_t>(1) << k) - 1;
+        if (i == m) {
+            return static_cast<int>(static_cast<uint64_t>(1) << (k - 1));
+        }
+
+        i = i - (static_cast<uint64_t>(1) << (k - 1)) + 1;
+    }
+}
+
+int LeaderMigrating::next_luby_length() {
+    const int v = luby_value_u64(luby_iter);
+    ++luby_iter;
+    return std::min(v, max_chain_len);
 }

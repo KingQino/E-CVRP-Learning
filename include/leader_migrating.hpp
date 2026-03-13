@@ -71,6 +71,9 @@ protected:
     using IntraMemFn = bool (LeaderMigrating::*)(int* route, int length);
     using InterMemFn = bool (LeaderMigrating::*)(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
 
+    uint64_t luby_iter = 1;
+    int max_chain_len = 1024;
+
     /* ============================ */
     /* Operator selection (table)   */
     std::array<OpFn, kNumOps> ops{};
@@ -143,6 +146,9 @@ protected:
     /* ============================ */
     /* Commit helper                */
     void materialize_working_solution(Individual* ind);
+
+    static int luby_value_u64(uint64_t i) noexcept;
+    [[nodiscard]] int next_luby_length();
 };
 
 #endif // LEADER_MIGRATING_HPP
