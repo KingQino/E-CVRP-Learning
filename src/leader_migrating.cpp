@@ -197,49 +197,41 @@ void LeaderMigrating::clean_empty_routes(const int r1, const int r2) {
 bool LeaderMigrating::node_relocate_intra(int *route, int length, AcceptRule rule) {
     if (length <= 4) return false;
 
-    bool is_accepted = false;
-
     dist_i.param(Param(1, length - 2));
     const int i = dist_i(random_engine);
+    dist_j.param(Param(1, length - 3));
+    const int t = dist_j(random_engine);
+    const int j = (t >= i) ? (t + 1) : t;
 
     double original_cost, modified_cost;
-    for (int j = 1; j < length - 1; j++) {
-        if (i == j) continue;
-
-        if (i < j) {
-            original_cost = instance->get_distance(route[i - 1], route[i]) +
-                            instance->get_distance(route[i], route[i + 1]) +
-                            instance->get_distance(route[j], route[j + 1]);
-            modified_cost = instance->get_distance(route[i - 1], route[i + 1]) +
-                            instance->get_distance(route[j], route[i]) +
-                            instance->get_distance(route[i], route[j + 1]);
-        } else {
-            original_cost = instance->get_distance(route[i - 1], route[i]) +
-                            instance->get_distance(route[i], route[i + 1]) +
-                            instance->get_distance(route[j - 1], route[j]);
-            modified_cost = instance->get_distance(route[j - 1], route[i]) +
-                            instance->get_distance(route[i], route[j]) +
-                            instance->get_distance(route[i - 1], route[i + 1]);
-        }
-
-        const double change = modified_cost - original_cost;
-        if (accept(rule, change)) {
-            relocate_pos(route, i, j);
-            upper_cost += change;
-
-            is_accepted = true;
-            break;
-        }
+    if (i < j) {
+        original_cost = instance->get_distance(route[i - 1], route[i]) +
+                        instance->get_distance(route[i], route[i + 1]) +
+                        instance->get_distance(route[j], route[j + 1]);
+        modified_cost = instance->get_distance(route[i - 1], route[i + 1]) +
+                        instance->get_distance(route[j], route[i]) +
+                        instance->get_distance(route[i], route[j + 1]);
+    } else {
+        original_cost = instance->get_distance(route[i - 1], route[i]) +
+                        instance->get_distance(route[i], route[i + 1]) +
+                        instance->get_distance(route[j - 1], route[j]);
+        modified_cost = instance->get_distance(route[j - 1], route[i]) +
+                        instance->get_distance(route[i], route[j]) +
+                        instance->get_distance(route[i - 1], route[i + 1]);
     }
 
-    return is_accepted;
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
+
+    relocate_pos(route, i, j);
+    upper_cost += change;
+
+    return true;
 }
 
 bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
-
-    bool is_accepted = false;
 
     int count_possible_r1_idx = 0;
     for (int i = 1; i < length1 - 1; ++i) {
@@ -259,141 +251,137 @@ bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1
         }
     }
     const int i = i_selected;
+    dist_j.param(Param(0, length2 - 2));
+    const int j = dist_j(random_engine);
 
-    for (int j = 0; j < length2 - 1; ++j) {
-        const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
-                                     instance->get_distance(route1[i], route1[i + 1]) +
-                                     instance->get_distance(route2[j], route2[j + 1]);
-        const double modified_cost = instance->get_distance(route1[i - 1], route1[i + 1]) +
-                                     instance->get_distance(route2[j], route1[i]) +
-                                     instance->get_distance(route1[i], route2[j + 1]);
+    const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
+                                 instance->get_distance(route1[i], route1[i + 1]) +
+                                 instance->get_distance(route2[j], route2[j + 1]);
+    const double modified_cost = instance->get_distance(route1[i - 1], route1[i + 1]) +
+                                 instance->get_distance(route2[j], route1[i]) +
+                                 instance->get_distance(route1[i], route2[j + 1]);
 
-        const double change = modified_cost - original_cost;
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
 
-        if (accept(rule, change)) {
-            const int x = route1[i];
-            for (int p = i; p < length1 - 1; p++) {
-                route1[p] = route1[p + 1];
-            }
-            length1--;
-            loading1 -= instance->get_customer_demand_(x);
-            for (int q = length2; q > j + 1; q--) {
-                route2[q] = route2[q - 1];
-            }
-            route2[j + 1] = x;
-            length2++;
-            loading2 += instance->get_customer_demand_(x);
-            upper_cost += change;
-
-            is_accepted = true;
-            break;
-        }
+    const int x = route1[i];
+    for (int p = i; p < length1 - 1; p++) {
+        route1[p] = route1[p + 1];
     }
+    length1--;
+    loading1 -= instance->get_customer_demand_(x);
+    for (int q = length2; q > j + 1; q--) {
+        route2[q] = route2[q - 1];
+    }
+    route2[j + 1] = x;
+    length2++;
+    loading2 += instance->get_customer_demand_(x);
+    upper_cost += change;
 
-    return is_accepted;
+    return true;
 }
 
 bool LeaderMigrating::node_swap_intra(int *route, int length, AcceptRule rule) {
     if (length < 6) return false;
 
-    bool is_accepted = false;
-
     dist_i.param(Param(1, length - 4));
     const int i = dist_i(random_engine);
-    for (int j = i + 2; j < length - 1; ++j) {
-        const double original_cost = instance->get_distance(route[i - 1], route[i]) +
-                                     instance->get_distance(route[i], route[i + 1]) +
-                                     instance->get_distance(route[j - 1], route[j]) +
-                                     instance->get_distance(route[j], route[j + 1]);
-        const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
-                                     instance->get_distance(route[j], route[i + 1]) +
-                                     instance->get_distance(route[j - 1], route[i]) +
-                                     instance->get_distance(route[i], route[j + 1]);
+    dist_j.param(Param(i + 2, length - 2));
+    const int j = dist_j(random_engine);
 
-        const double change = modified_cost - original_cost;
-        if (accept(rule, change)) {
-            swap(route[i], route[j]);
-            upper_cost += change;
+    const double original_cost = instance->get_distance(route[i - 1], route[i]) +
+                                 instance->get_distance(route[i], route[i + 1]) +
+                                 instance->get_distance(route[j - 1], route[j]) +
+                                 instance->get_distance(route[j], route[j + 1]);
+    const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
+                                 instance->get_distance(route[j], route[i + 1]) +
+                                 instance->get_distance(route[j - 1], route[i]) +
+                                 instance->get_distance(route[i], route[j + 1]);
 
-            is_accepted = true;
-            break;
-        }
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
 
-    }
+    swap(route[i], route[j]);
+    upper_cost += change;
 
-    return is_accepted;
+    return true;
 }
 
 bool LeaderMigrating::node_swap_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
 
-    bool is_accepted = false;
+    int chosen_i = -1, chosen_j = -1;
+    int64_t seen = 0;
 
-    dist_i.param(Param(1, length1 - 2));
-    const int i = dist_i(random_engine);
-    for (int j = 1; j < length2 - 1; ++j) {
-        const int demand_I = instance->get_customer_demand_(route1[i]);
-        const int demand_J = instance->get_customer_demand_(route2[j]);
-        if (loading1 - demand_I + demand_J <= instance->max_vehicle_capa_ && loading2 - demand_J + demand_I <= instance->max_vehicle_capa_) {
-            const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
-                                         instance->get_distance(route1[i], route1[i + 1]) +
-                                         instance->get_distance(route2[j - 1], route2[j]) +
-                                         instance->get_distance(route2[j], route2[j + 1]);
-            const double modified_cost = instance->get_distance(route1[i - 1], route2[j]) +
-                                         instance->get_distance(route2[j], route1[i + 1]) +
-                                         instance->get_distance(route2[j - 1], route1[i]) +
-                                         instance->get_distance(route1[i], route2[j + 1]);
+    for (int i = 1; i <= length1 - 2; ++i) {
+        const int demand_i = instance->get_customer_demand_(route1[i]);
+        for (int j = 1; j <= length2 - 2; ++j) {
+            const int demand_j = instance->get_customer_demand_(route2[j]);
+            if (loading1 - demand_i + demand_j > instance->max_vehicle_capa_) continue;
+            if (loading2 - demand_j + demand_i > instance->max_vehicle_capa_) continue;
 
-            const double change = modified_cost - original_cost;
-            if (accept(rule, change)) {
-                swap(route1[i], route2[j]);
-                loading1 = loading1 - demand_I + demand_J;
-                loading2 = loading2 - demand_J + demand_I;
-                upper_cost += change;
-
-                is_accepted = true;
-                break;
+            ++seen;
+            dist_j.param(Param(1, static_cast<int>(seen)));
+            if (dist_j(random_engine) == 1) {
+                chosen_i = i;
+                chosen_j = j;
             }
-
         }
     }
 
-    return is_accepted;
+    if (chosen_i < 0) return false;
+
+    const int i = chosen_i;
+    const int j = chosen_j;
+    const int demand_I = instance->get_customer_demand_(route1[i]);
+    const int demand_J = instance->get_customer_demand_(route2[j]);
+
+    const double original_cost = instance->get_distance(route1[i - 1], route1[i]) +
+                                 instance->get_distance(route1[i], route1[i + 1]) +
+                                 instance->get_distance(route2[j - 1], route2[j]) +
+                                 instance->get_distance(route2[j], route2[j + 1]);
+    const double modified_cost = instance->get_distance(route1[i - 1], route2[j]) +
+                                 instance->get_distance(route2[j], route1[i + 1]) +
+                                 instance->get_distance(route2[j - 1], route1[i]) +
+                                 instance->get_distance(route1[i], route2[j + 1]);
+
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
+
+    swap(route1[i], route2[j]);
+    loading1 = loading1 - demand_I + demand_J;
+    loading2 = loading2 - demand_J + demand_I;
+    upper_cost += change;
+
+    return true;
 }
 
 bool LeaderMigrating::two_opt_intra(int *route, int length, AcceptRule rule) {
     if (length < 5) return false;
 
-    bool is_accepted = false;
-
     dist_i.param(Param(1, length - 3));
     const int i = dist_i(random_engine);
+    dist_j.param(Param(i + 1, length - 2));
+    const int j = dist_j(random_engine);
 
-    for (int j = i + 1; j < length - 1; ++j) {
-        const double original_cost = instance->get_distance(route[i - 1], route[i]) +
-                                     instance->get_distance(route[j], route[j + 1]);
-        const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
-                                     instance->get_distance(route[i], route[j + 1]);
+    const double original_cost = instance->get_distance(route[i - 1], route[i]) +
+                                 instance->get_distance(route[j], route[j + 1]);
+    const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
+                                 instance->get_distance(route[i], route[j + 1]);
 
-        const double change = modified_cost - original_cost;
-        if (accept(rule, change)) {
-            reverse(route + i, route + j + 1);
-            upper_cost += change;
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
 
-            is_accepted = true;
-            break;
-        }
-    }
+    reverse(route + i, route + j + 1);
+    upper_cost += change;
 
-    return is_accepted;
+    return true;
 }
 
 bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
-
-    bool has_moved = false;
 
     dist_i.param(Param(0, length1 - 2));
     const int n1 = dist_i(random_engine);
@@ -416,44 +404,41 @@ bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &
 
         const double change = modified_cost - original_cost;
 
-        if (accept(rule, change)) {
-            upper_cost += change;
-            memcpy(temp_r1, route1, sizeof(int) * node_cap);
-            int counter1 = n1 + 1;
-            for (int i = n2; i >= 0; i--) {
-                route1[counter1++] = route2[i];
-            }
-            int counter2 = 0;
-            for (int i = length1 - 1; i >= n1 + 1; i--) {
-                temp_r2[counter2++] = temp_r1[i];
-            }
-            for (int i = n2 + 1; i < length2; i++) {
-                temp_r2[counter2++] = route2[i];
-            }
-            memcpy(route2, temp_r2, sizeof(int) * node_cap);
-            length1 = counter1;
-            length2 = counter2;
-            const int new_dem_sum_1 = partial_dem_r1 + partial_dem_r2;
-            const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - partial_dem_r2;
-            loading1 = new_dem_sum_1;
-            loading2 = new_dem_sum_2;
+        if (!accept(rule, change)) return false;
 
-            std::fill(route1 + length1, route1 + node_cap, 0);
-            std::fill(route2 + length2, route2 + node_cap, 0);
-
-            has_moved = true;
-            break;
+        upper_cost += change;
+        memcpy(temp_r1, route1, sizeof(int) * node_cap);
+        int counter1 = n1 + 1;
+        for (int i = n2; i >= 0; i--) {
+            route1[counter1++] = route2[i];
         }
+        int counter2 = 0;
+        for (int i = length1 - 1; i >= n1 + 1; i--) {
+            temp_r2[counter2++] = temp_r1[i];
+        }
+        for (int i = n2 + 1; i < length2; i++) {
+            temp_r2[counter2++] = route2[i];
+        }
+        memcpy(route2, temp_r2, sizeof(int) * node_cap);
+        length1 = counter1;
+        length2 = counter2;
+        const int new_dem_sum_1 = partial_dem_r1 + partial_dem_r2;
+        const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - partial_dem_r2;
+        loading1 = new_dem_sum_1;
+        loading2 = new_dem_sum_2;
+
+        std::fill(route1 + length1, route1 + node_cap, 0);
+        std::fill(route2 + length2, route2 + node_cap, 0);
+
+        return true;
     }
 
-    return has_moved;
+    return false;
 }
 
 bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
-
-    bool has_moved = false;
 
     dist_i.param(Param(0, length1 - 2));
     const int n1 = dist_i(random_engine);
@@ -476,33 +461,32 @@ bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &
 
         const double change = modified_cost - original_cost;
 
-        if (accept(rule, change)) {
-            upper_cost += change;
-            memcpy(temp_r1, route1, sizeof(int) * node_cap);
-            int counter1 = n1 + 1;
-            for (int i = n2 + 1; i < length2; i++) {
-                route1[counter1++] = route2[i];
-            }
-            int counter2 = n2 + 1;
-            for (int i = n1 + 1; i < length1; i++) {
-                route2[counter2++] = temp_r1[i];
-            }
-            length1 = counter1;
-            length2 = counter2;
-            const int new_dem_sum_1 = partial_dem_r1 + loading2 - partial_dem_r2;
-            const int new_dem_sum_2 = partial_dem_r2 + loading1 - partial_dem_r1;
-            loading1 = new_dem_sum_1;
-            loading2 = new_dem_sum_2;
+        if (!accept(rule, change)) return false;
 
-            std::fill(route1 + length1, route1 + node_cap, 0);
-            std::fill(route2 + length2, route2 + node_cap, 0);
-
-            has_moved = true;
-            break;
+        upper_cost += change;
+        memcpy(temp_r1, route1, sizeof(int) * node_cap);
+        int counter1 = n1 + 1;
+        for (int i = n2 + 1; i < length2; i++) {
+            route1[counter1++] = route2[i];
         }
+        int counter2 = n2 + 1;
+        for (int i = n1 + 1; i < length1; i++) {
+            route2[counter2++] = temp_r1[i];
+        }
+        length1 = counter1;
+        length2 = counter2;
+        const int new_dem_sum_1 = partial_dem_r1 + loading2 - partial_dem_r2;
+        const int new_dem_sum_2 = partial_dem_r2 + loading1 - partial_dem_r1;
+        loading1 = new_dem_sum_1;
+        loading2 = new_dem_sum_2;
+
+        std::fill(route1 + length1, route1 + node_cap, 0);
+        std::fill(route2 + length2, route2 + node_cap, 0);
+
+        return true;
     }
 
-    return has_moved;
+    return false;
 }
 
 bool LeaderMigrating::node_relocate_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2,
