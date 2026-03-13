@@ -390,50 +390,67 @@ bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &
         partial_dem_r1 += instance->get_customer_demand_(route1[i]);
     }
 
+    int chosen_n2 = -1;
+    int chosen_partial_dem_r2 = 0;
     int partial_dem_r2 = 0;
+    int seen = 0;
+
+    // Sample one feasible n2 uniformly.
     for (int n2 = 0; n2 < length2 - 1; ++n2) {
         if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue;
         partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
 
-        if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ || loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) continue;
-
-        const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
-                                     instance->get_distance(route2[n2], route2[n2 + 1]);
-        const double modified_cost = instance->get_distance(route1[n1], route2[n2]) +
-                                     instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
-
-        const double change = modified_cost - original_cost;
-
-        if (!accept(rule, change)) return false;
-
-        upper_cost += change;
-        memcpy(temp_r1, route1, sizeof(int) * node_cap);
-        int counter1 = n1 + 1;
-        for (int i = n2; i >= 0; i--) {
-            route1[counter1++] = route2[i];
+        if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ ||
+            loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) {
+            continue;
         }
-        int counter2 = 0;
-        for (int i = length1 - 1; i >= n1 + 1; i--) {
-            temp_r2[counter2++] = temp_r1[i];
-        }
-        for (int i = n2 + 1; i < length2; i++) {
-            temp_r2[counter2++] = route2[i];
-        }
-        memcpy(route2, temp_r2, sizeof(int) * node_cap);
-        length1 = counter1;
-        length2 = counter2;
-        const int new_dem_sum_1 = partial_dem_r1 + partial_dem_r2;
-        const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - partial_dem_r2;
-        loading1 = new_dem_sum_1;
-        loading2 = new_dem_sum_2;
 
-        std::fill(route1 + length1, route1 + node_cap, 0);
-        std::fill(route2 + length2, route2 + node_cap, 0);
-
-        return true;
+        ++seen;
+        dist_j.param(Param(1, seen));
+        if (dist_j(random_engine) == 1) {
+            chosen_n2 = n2;
+            chosen_partial_dem_r2 = partial_dem_r2;
+        }
     }
 
-    return false;
+    if (chosen_n2 < 0) return false;
+
+    const int n2 = chosen_n2;
+    const int dem_r2_prefix = chosen_partial_dem_r2;
+
+    const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
+                                 instance->get_distance(route2[n2], route2[n2 + 1]);
+    const double modified_cost = instance->get_distance(route1[n1], route2[n2]) +
+                                 instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
+
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
+
+    upper_cost += change;
+    memcpy(temp_r1, route1, sizeof(int) * node_cap);
+    int counter1 = n1 + 1;
+    for (int i = n2; i >= 0; i--) {
+        route1[counter1++] = route2[i];
+    }
+    int counter2 = 0;
+    for (int i = length1 - 1; i >= n1 + 1; i--) {
+        temp_r2[counter2++] = temp_r1[i];
+    }
+    for (int i = n2 + 1; i < length2; i++) {
+        temp_r2[counter2++] = route2[i];
+    }
+    memcpy(route2, temp_r2, sizeof(int) * node_cap);
+    length1 = counter1;
+    length2 = counter2;
+    const int new_dem_sum_1 = partial_dem_r1 + dem_r2_prefix;
+    const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - dem_r2_prefix;
+    loading1 = new_dem_sum_1;
+    loading2 = new_dem_sum_2;
+
+    std::fill(route1 + length1, route1 + node_cap, 0);
+    std::fill(route2 + length2, route2 + node_cap, 0);
+
+    return true;
 }
 
 bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &length1, int &length2, int &loading1,
@@ -447,46 +464,63 @@ bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &
         partial_dem_r1 += instance->get_customer_demand_(route1[i]);
     }
 
+    int chosen_n2 = -1;
+    int chosen_partial_dem_r2 = 0;
     int partial_dem_r2 = 0;
+    int seen = 0;
+
+    // Sample one feasible n2 uniformly.
     for (int n2 = 0; n2 < length2 - 1; ++n2) {
-        if ((n1 == 0 && n2 == 0) || (n1 == length1 - 2 && n2 == length2 - 2)) continue;
+        if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue;
         partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
 
-        if (partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_ || partial_dem_r2 + loading1 - partial_dem_r1 > instance->max_vehicle_capa_) continue;
-
-        const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
-                                     instance->get_distance(route2[n2], route2[n2 + 1]);
-        const double modified_cost = instance->get_distance(route1[n1], route2[n2 + 1]) +
-                                     instance->get_distance(route2[n2], route1[n1 + 1]);
-
-        const double change = modified_cost - original_cost;
-
-        if (!accept(rule, change)) return false;
-
-        upper_cost += change;
-        memcpy(temp_r1, route1, sizeof(int) * node_cap);
-        int counter1 = n1 + 1;
-        for (int i = n2 + 1; i < length2; i++) {
-            route1[counter1++] = route2[i];
+        if (partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_ ||
+            partial_dem_r2 + loading1 - partial_dem_r1 > instance->max_vehicle_capa_) {
+            continue;
         }
-        int counter2 = n2 + 1;
-        for (int i = n1 + 1; i < length1; i++) {
-            route2[counter2++] = temp_r1[i];
+
+        ++seen;
+        dist_j.param(Param(1, seen));
+        if (dist_j(random_engine) == 1) {
+            chosen_n2 = n2;
+            chosen_partial_dem_r2 = partial_dem_r2;
         }
-        length1 = counter1;
-        length2 = counter2;
-        const int new_dem_sum_1 = partial_dem_r1 + loading2 - partial_dem_r2;
-        const int new_dem_sum_2 = partial_dem_r2 + loading1 - partial_dem_r1;
-        loading1 = new_dem_sum_1;
-        loading2 = new_dem_sum_2;
-
-        std::fill(route1 + length1, route1 + node_cap, 0);
-        std::fill(route2 + length2, route2 + node_cap, 0);
-
-        return true;
     }
 
-    return false;
+    if (chosen_n2 < 0) return false;
+
+    const int n2 = chosen_n2;
+    const int dem_r2_prefix = chosen_partial_dem_r2;
+
+    const double original_cost = instance->get_distance(route1[n1], route1[n1 + 1]) +
+                                 instance->get_distance(route2[n2], route2[n2 + 1]);
+    const double modified_cost = instance->get_distance(route1[n1], route2[n2 + 1]) +
+                                 instance->get_distance(route2[n2], route1[n1 + 1]);
+
+    const double change = modified_cost - original_cost;
+    if (!accept(rule, change)) return false;
+
+    upper_cost += change;
+    memcpy(temp_r1, route1, sizeof(int) * node_cap);
+    int counter1 = n1 + 1;
+    for (int i = n2 + 1; i < length2; i++) {
+        route1[counter1++] = route2[i];
+    }
+    int counter2 = n2 + 1;
+    for (int i = n1 + 1; i < length1; i++) {
+        route2[counter2++] = temp_r1[i];
+    }
+    length1 = counter1;
+    length2 = counter2;
+    const int new_dem_sum_1 = partial_dem_r1 + loading2 - dem_r2_prefix;
+    const int new_dem_sum_2 = dem_r2_prefix + loading1 - partial_dem_r1;
+    loading1 = new_dem_sum_1;
+    loading2 = new_dem_sum_2;
+
+    std::fill(route1 + length1, route1 + node_cap, 0);
+    std::fill(route2 + length2, route2 + node_cap, 0);
+
+    return true;
 }
 
 bool LeaderMigrating::node_relocate_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2,
