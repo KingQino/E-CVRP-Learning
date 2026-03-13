@@ -6,18 +6,52 @@
 #define LEADER_MIGRATING_HPP
 
 #include "leader.hpp"
+#include <cassert>
+#include <cstring>
+#include <cstdint>
 
 using Param = std::uniform_int_distribution<int>::param_type;
 
 class LeaderMigrating final : public Leader {
 public:
     explicit LeaderMigrating(std::mt19937& engine, Case* instance, Preprocessor* preprocessor);
+    ~LeaderMigrating() noexcept override;
     bool neighbourhood_explore(Individual* ind, const double& history_val) override;
     void write_operator_profile(std::ostream& os) const;
 
     int max_attempts = 0;
 
 protected:
+    inline void ensure_writable(const int r) {
+        if (touched[r] == 0) {
+            std::memcpy(pool_routes_[r], w_routes[r], sizeof(int) * node_cap);
+            w_routes[r] = pool_routes_[r];
+            touched[r] = 1;
+        }
+    }
+
+    inline void ensure_empty_writable(const int r) {
+        assert(r >= 0 && r < route_cap);
+        std::memset(pool_routes_[r], 0, sizeof(int) * node_cap);
+        w_routes[r] = pool_routes_[r];
+        touched[r] = 1;
+        w_num_nodes_per_route[r] = 0;
+        w_demand_sum_per_route[r] = 0;
+    }
+
+    /* ============================ */
+    /* Working solution (w_*) + pool */
+    int* pool_buf_ = nullptr;
+    int** pool_routes_ = nullptr;
+    uint8_t* touched = nullptr;
+
+    int** w_routes = nullptr;
+    int* w_num_nodes_per_route = nullptr;
+    int* w_demand_sum_per_route = nullptr;
+    int w_num_routes = 0;
+    double w_upper_cost = 0.0;
+    const Individual* base_ind_ = nullptr;
+
     /* ============================ */
     /* Config / constants / types   */
     static constexpr int kNumIntraNeigh = 3;
@@ -85,6 +119,10 @@ protected:
     bool two_opt_inter_head_to_tail(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
 
     bool node_relocate_inter_with_empty_route(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+
+    /* ============================ */
+    /* Commit helper                */
+    void materialize_working_solution(Individual* ind);
 };
 
 #endif // LEADER_MIGRATING_HPP

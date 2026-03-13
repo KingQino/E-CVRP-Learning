@@ -5,6 +5,7 @@
 #include "leader_migrating.hpp"
 
 #include <chrono>
+#include <cstring>
 #include <iomanip>
 
 LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
@@ -24,26 +25,87 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
         &LeaderMigrating::op_2opt_inter_h2t,
         &LeaderMigrating::op_relocate_inter_empty
     };
+
+    pool_routes_ = new int*[route_cap];
+    pool_buf_ = new int[route_cap * node_cap];
+    for (int r = 0; r < route_cap; ++r) {
+        pool_routes_[r] = pool_buf_ + r * node_cap;
+        std::memset(pool_routes_[r], 0, sizeof(int) * node_cap);
+    }
+
+    w_routes = new int*[route_cap];
+    touched = new uint8_t[route_cap];
+    std::memset(touched, 0, sizeof(uint8_t) * route_cap);
+    w_num_nodes_per_route = new int[route_cap];
+    std::memset(w_num_nodes_per_route, 0, sizeof(int) * route_cap);
+    w_demand_sum_per_route = new int[route_cap];
+    std::memset(w_demand_sum_per_route, 0, sizeof(int) * route_cap);
+}
+
+LeaderMigrating::~LeaderMigrating() noexcept {
+    delete[] pool_buf_;
+    delete[] pool_routes_;
+    delete[] w_routes;
+    delete[] touched;
+    delete[] w_num_nodes_per_route;
+    delete[] w_demand_sum_per_route;
 }
 
 bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &history_val) {
     load_individual(ind);
     history_cost = history_val;
+    base_ind_ = ind;
+
+    w_num_routes = num_routes;
+    w_upper_cost = upper_cost;
+
+    std::memcpy(w_num_nodes_per_route, num_nodes_per_route, sizeof(int) * route_cap);
+    std::memcpy(w_demand_sum_per_route, demand_sum_per_route, sizeof(int) * route_cap);
+    std::memset(touched, 0, sizeof(uint8_t) * route_cap);
+    for (int r = 0; r < w_num_routes; ++r) {
+        w_routes[r] = routes[r];
+    }
 
     const int op = op_selector(random_engine);
-    bool has_moved;
+    bool has_moved = false;
     if (enable_op_profile) {
         const auto t0 = std::chrono::high_resolution_clock::now();
         has_moved = (this->*ops[op])();
         op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
         ++op_call_counts[op];
-        if (has_moved) ++op_accept_counts[op];
     } else {
         has_moved = (this->*ops[op])();
     }
 
-    if (has_moved) export_individual(ind);
-    return has_moved;
+    if (!has_moved) return false;
+
+    const double change = w_upper_cost - upper_cost;
+    if (!accept(AcceptRule::Late, change)) return false;
+
+    materialize_working_solution(ind);
+    if (enable_op_profile) ++op_accept_counts[op];
+    return true;
+}
+
+void LeaderMigrating::materialize_working_solution(Individual* ind) {
+    ind->upper_cost = w_upper_cost;
+    ind->num_routes = w_num_routes;
+    std::memcpy(ind->num_nodes_per_route, w_num_nodes_per_route, sizeof(int) * route_cap);
+    std::memcpy(ind->demand_sum_per_route, w_demand_sum_per_route, sizeof(int) * route_cap);
+
+    if (ind != base_ind_) {
+        for (int r = 0; r < w_num_routes; ++r) {
+            std::memcpy(ind->routes[r], w_routes[r], sizeof(int) * node_cap);
+        }
+        return;
+    }
+
+    for (int r = 0; r < w_num_routes; ++r) {
+        ensure_writable(r);
+    }
+    for (int r = 0; r < w_num_routes; ++r) {
+        std::memcpy(ind->routes[r], w_routes[r], sizeof(int) * node_cap);
+    }
 }
 
 void LeaderMigrating::write_operator_profile(std::ostream& os) const {
@@ -102,16 +164,17 @@ bool LeaderMigrating::op_relocate_inter_empty() {
 }
 
 bool LeaderMigrating::perform_intra_move(const IntraMemFn fn) {
-    if (num_routes < 1) return false;
+    if (w_num_routes < 1) return false;
 
     bool is_moved = false;
     int search_depth = 0;
 
-    dist_route.param(Param(0, num_routes - 1));
+    dist_route.param(Param(0, w_num_routes - 1));
     while (!is_moved && search_depth < max_attempts) {
         const int r = dist_route(random_engine);
+        ensure_writable(r);
 
-        is_moved = (this->*fn)(routes[r], num_nodes_per_route[r], AcceptRule::Late);
+        is_moved = (this->*fn)(w_routes[r], w_num_nodes_per_route[r], AcceptRule::Late);
         search_depth++;
     }
 
@@ -119,13 +182,13 @@ bool LeaderMigrating::perform_intra_move(const IntraMemFn fn) {
 }
 
 bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
-    if (num_routes <= 1) return false;
+    if (w_num_routes <= 1) return false;
 
     bool is_moved = false;
     int search_depth = 0;
 
     auto set_route_dist_param = [&](){
-        dist_route.param(Param(0, num_routes - 1));
+        dist_route.param(Param(0, w_num_routes - 1));
     };
     set_route_dist_param();
 
@@ -136,8 +199,11 @@ bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
             r2 = dist_route(random_engine);
         } while (r1 == r2);
 
-        is_moved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
-                            demand_sum_per_route[r1], demand_sum_per_route[r2], AcceptRule::Late);
+        ensure_writable(r1);
+        ensure_writable(r2);
+
+        is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
+                            w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
 
         if (is_moved) {
             clean_empty_routes(r1, r2);
@@ -151,20 +217,23 @@ bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
 }
 
 bool LeaderMigrating::perform_inter_move_with_empty_route(const InterMemFn fn) {
-    if (num_routes < 1) return false;
+    if (w_num_routes < 1 || w_num_routes >= route_cap) return false;
 
     bool is_moved = false;
     int search_depth = 0;
 
     while (!is_moved && search_depth < max_attempts) {
-        dist_route.param(Param(0, num_routes - 1));
+        dist_route.param(Param(0, w_num_routes - 1));
         const int r1 = dist_route(random_engine);
-        const int r2 = num_routes;
+        const int r2 = w_num_routes;
 
-        is_moved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
-            demand_sum_per_route[r1], demand_sum_per_route[r2], AcceptRule::Late);
+        ensure_writable(r1);
+        ensure_empty_writable(r2);
 
-        if (is_moved) num_routes++;
+        is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
+            w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
+
+        if (is_moved) w_num_routes++;
 
         search_depth++;
     }
@@ -174,28 +243,39 @@ bool LeaderMigrating::perform_inter_move_with_empty_route(const InterMemFn fn) {
 
 void LeaderMigrating::clean_empty_routes(const int r1, const int r2) {
     auto remove_if_empty = [&](const int route) {
-        if (demand_sum_per_route[route] == 0 && num_routes > 0) {
-            const int last = num_routes - 1;
-            std::swap(routes[route], routes[last]);
-            std::swap(demand_sum_per_route[route], demand_sum_per_route[last]);
-            std::swap(num_nodes_per_route[route], num_nodes_per_route[last]);
-            memset(routes[last], 0, sizeof(int) * node_cap);
-            num_nodes_per_route[last] = 0;
-            num_routes--;
+        if (w_demand_sum_per_route[route] == 0 && w_num_routes > 0) {
+            const int last = w_num_routes - 1;
+
+            std::swap(w_routes[route], w_routes[last]);
+            std::swap(w_demand_sum_per_route[route], w_demand_sum_per_route[last]);
+            std::swap(w_num_nodes_per_route[route], w_num_nodes_per_route[last]);
+            std::swap(touched[route], touched[last]);
+            std::swap(pool_routes_[route], pool_routes_[last]);
+
+            if (touched[last]) {
+                std::memset(w_routes[last], 0, sizeof(int) * node_cap);
+            }
+            w_num_nodes_per_route[last] = 0;
+            w_demand_sum_per_route[last] = 0;
+            touched[last] = 0;
+
+            w_num_routes--;
         }
     };
 
-    if (demand_sum_per_route[r1] == 0 || demand_sum_per_route[r2] == 0) {
-        const int empty_r = demand_sum_per_route[r1] == 0 ? r1 : r2;
+    if (w_demand_sum_per_route[r1] == 0 || w_demand_sum_per_route[r2] == 0) {
+        const int empty_r = w_demand_sum_per_route[r1] == 0 ? r1 : r2;
         remove_if_empty(empty_r);
     }
 
-    std::fill(num_nodes_per_route + num_routes, num_nodes_per_route + route_cap, 0);
-    std::fill(demand_sum_per_route + num_routes, demand_sum_per_route + route_cap, 0);
+    std::fill(w_num_nodes_per_route + w_num_routes, w_num_nodes_per_route + route_cap, 0);
+    std::fill(w_demand_sum_per_route + w_num_routes, w_demand_sum_per_route + route_cap, 0);
+    std::fill(touched + w_num_routes, touched + route_cap, 0);
 }
 
 bool LeaderMigrating::node_relocate_intra(int *route, int length, AcceptRule rule) {
     if (length <= 4) return false;
+    (void)rule;
 
     dist_i.param(Param(1, length - 2));
     const int i = dist_i(random_engine);
@@ -221,10 +301,8 @@ bool LeaderMigrating::node_relocate_intra(int *route, int length, AcceptRule rul
     }
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
     relocate_pos(route, i, j);
-    upper_cost += change;
+    w_upper_cost += change;
 
     return true;
 }
@@ -232,6 +310,7 @@ bool LeaderMigrating::node_relocate_intra(int *route, int length, AcceptRule rul
 bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
+    (void)rule;
 
     int count_possible_r1_idx = 0;
     for (int i = 1; i < length1 - 1; ++i) {
@@ -262,8 +341,6 @@ bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1
                                  instance->get_distance(route1[i], route2[j + 1]);
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
     const int x = route1[i];
     for (int p = i; p < length1 - 1; p++) {
         route1[p] = route1[p + 1];
@@ -276,13 +353,14 @@ bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1
     route2[j + 1] = x;
     length2++;
     loading2 += instance->get_customer_demand_(x);
-    upper_cost += change;
+    w_upper_cost += change;
 
     return true;
 }
 
 bool LeaderMigrating::node_swap_intra(int *route, int length, AcceptRule rule) {
     if (length < 6) return false;
+    (void)rule;
 
     dist_i.param(Param(1, length - 4));
     const int i = dist_i(random_engine);
@@ -299,10 +377,8 @@ bool LeaderMigrating::node_swap_intra(int *route, int length, AcceptRule rule) {
                                  instance->get_distance(route[i], route[j + 1]);
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
     swap(route[i], route[j]);
-    upper_cost += change;
+    w_upper_cost += change;
 
     return true;
 }
@@ -310,6 +386,7 @@ bool LeaderMigrating::node_swap_intra(int *route, int length, AcceptRule rule) {
 bool LeaderMigrating::node_swap_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
+    (void)rule;
 
     int chosen_i = -1, chosen_j = -1;
     int64_t seen = 0;
@@ -347,18 +424,17 @@ bool LeaderMigrating::node_swap_inter(int *route1, int *route2, int &length1, in
                                  instance->get_distance(route1[i], route2[j + 1]);
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
     swap(route1[i], route2[j]);
     loading1 = loading1 - demand_I + demand_J;
     loading2 = loading2 - demand_J + demand_I;
-    upper_cost += change;
+    w_upper_cost += change;
 
     return true;
 }
 
 bool LeaderMigrating::two_opt_intra(int *route, int length, AcceptRule rule) {
     if (length < 5) return false;
+    (void)rule;
 
     dist_i.param(Param(1, length - 3));
     const int i = dist_i(random_engine);
@@ -371,10 +447,8 @@ bool LeaderMigrating::two_opt_intra(int *route, int length, AcceptRule rule) {
                                  instance->get_distance(route[i], route[j + 1]);
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
     reverse(route + i, route + j + 1);
-    upper_cost += change;
+    w_upper_cost += change;
 
     return true;
 }
@@ -382,6 +456,7 @@ bool LeaderMigrating::two_opt_intra(int *route, int length, AcceptRule rule) {
 bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
+    (void)rule;
 
     dist_i.param(Param(0, length1 - 2));
     const int n1 = dist_i(random_engine);
@@ -424,9 +499,7 @@ bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &
                                  instance->get_distance(route1[n1 + 1], route2[n2 + 1]);
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
-    upper_cost += change;
+    w_upper_cost += change;
     memcpy(temp_r1, route1, sizeof(int) * node_cap);
     int counter1 = n1 + 1;
     for (int i = n2; i >= 0; i--) {
@@ -456,6 +529,7 @@ bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &
 bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &length1, int &length2, int &loading1,
     int &loading2, AcceptRule rule) {
     if (length1 < 3 || length2 < 3) return false;
+    (void)rule;
 
     dist_i.param(Param(0, length1 - 2));
     const int n1 = dist_i(random_engine);
@@ -498,9 +572,7 @@ bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &
                                  instance->get_distance(route2[n2], route1[n1 + 1]);
 
     const double change = modified_cost - original_cost;
-    if (!accept(rule, change)) return false;
-
-    upper_cost += change;
+    w_upper_cost += change;
     memcpy(temp_r1, route1, sizeof(int) * node_cap);
     int counter1 = n1 + 1;
     for (int i = n2 + 1; i < length2; i++) {
@@ -526,8 +598,7 @@ bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &
 bool LeaderMigrating::node_relocate_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2,
     int &loading1, int &loading2, AcceptRule rule) {
     if (length1 < 4 || length2 != 0) return false;
-
-    bool has_moved = false;
+    (void)rule;
 
     dist_i.param(Param(1, length1 - 2));
     const int i = dist_i(random_engine);
@@ -540,20 +611,16 @@ bool LeaderMigrating::node_relocate_inter_with_empty_route(int *route1, int *rou
                                  instance->get_distance(x, route2[1]);
 
     const double change = modified_cost - original_cost;
-    if (accept(rule, change)) {
-        for (int p = i; p < length1 - 1; p++) {
-            route1[p] = route1[p + 1];
-        }
-        length1--;
-        loading1 -= instance->get_customer_demand_(x);
-
-        route2[1] = x;
-        length2 = 3;
-        loading2 += instance->get_customer_demand_(x);
-        upper_cost += change;
-
-        has_moved = true;
+    for (int p = i; p < length1 - 1; p++) {
+        route1[p] = route1[p + 1];
     }
+    length1--;
+    loading1 -= instance->get_customer_demand_(x);
 
-    return has_moved;
+    route2[1] = x;
+    length2 = 3;
+    loading2 += instance->get_customer_demand_(x);
+    w_upper_cost += change;
+
+    return true;
 }
