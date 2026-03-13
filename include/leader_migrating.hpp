@@ -74,6 +74,7 @@ protected:
     /* ============================ */
     /* Operator selection (table)   */
     std::array<OpFn, kNumOps> ops{};
+    std::array<OpFn, kNumOps> ops_no_cost{};
     std::uniform_int_distribution<int> op_selector; // [0, kNumOps-1]
 
     bool op_relocate_intra();
@@ -84,6 +85,15 @@ protected:
     bool op_2opt_inter_h2h();
     bool op_2opt_inter_h2t();
     bool op_relocate_inter_empty();
+
+    bool op_relocate_intra_no_cost();
+    bool op_relocate_inter_no_cost();
+    bool op_swap_intra_no_cost();
+    bool op_swap_inter_no_cost();
+    bool op_2opt_intra_no_cost();
+    bool op_2opt_inter_h2h_no_cost();
+    bool op_2opt_inter_h2t_no_cost();
+    bool op_relocate_inter_empty_no_cost();
 
     /* ============================ */
     /* Neighbourhood operator wrappers       */
@@ -116,6 +126,19 @@ protected:
     bool two_opt_inter_head_to_tail(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
 
     bool node_relocate_inter_with_empty_route(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+
+    /* ============================ */
+    /* No-cost peer operators       */
+    bool node_relocate_intra_direct(int* route, int length);
+    bool node_swap_intra_direct(int* route, int length);
+    bool two_opt_intra_direct(int* route, int length);
+
+    bool node_relocate_inter_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool node_swap_inter_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool two_opt_inter_head_to_head_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool two_opt_inter_head_to_tail_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+
+    bool node_relocate_inter_with_empty_route_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
 
     /* ============================ */
     /* Commit helper                */

@@ -25,6 +25,17 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
         &LeaderMigrating::op_relocate_inter_empty
     };
 
+    ops_no_cost = {
+        &LeaderMigrating::op_relocate_intra_no_cost,
+        &LeaderMigrating::op_relocate_inter_no_cost,
+        &LeaderMigrating::op_swap_intra_no_cost,
+        &LeaderMigrating::op_swap_inter_no_cost,
+        &LeaderMigrating::op_2opt_intra_no_cost,
+        &LeaderMigrating::op_2opt_inter_h2h_no_cost,
+        &LeaderMigrating::op_2opt_inter_h2t_no_cost,
+        &LeaderMigrating::op_relocate_inter_empty_no_cost
+    };
+
     pool_routes_ = new int*[route_cap];
     pool_buf_ = new int[route_cap * node_cap];
     for (int r = 0; r < route_cap; ++r) {
@@ -160,6 +171,31 @@ bool LeaderMigrating::op_2opt_inter_h2t() {
 }
 bool LeaderMigrating::op_relocate_inter_empty() {
     return perform_inter_move_with_empty_route(&LeaderMigrating::node_relocate_inter_with_empty_route); // M8
+}
+
+bool LeaderMigrating::op_relocate_intra_no_cost() {
+    return perform_intra_move(&LeaderMigrating::node_relocate_intra_direct); // M1
+}
+bool LeaderMigrating::op_relocate_inter_no_cost() {
+    return perform_inter_move(&LeaderMigrating::node_relocate_inter_direct); // M2
+}
+bool LeaderMigrating::op_swap_intra_no_cost() {
+    return perform_intra_move(&LeaderMigrating::node_swap_intra_direct); // M3
+}
+bool LeaderMigrating::op_swap_inter_no_cost() {
+    return perform_inter_move(&LeaderMigrating::node_swap_inter_direct); // M4
+}
+bool LeaderMigrating::op_2opt_intra_no_cost() {
+    return perform_intra_move(&LeaderMigrating::two_opt_intra_direct); // M5
+}
+bool LeaderMigrating::op_2opt_inter_h2h_no_cost() {
+    return perform_inter_move(&LeaderMigrating::two_opt_inter_head_to_head_direct); // M6
+}
+bool LeaderMigrating::op_2opt_inter_h2t_no_cost() {
+    return perform_inter_move(&LeaderMigrating::two_opt_inter_head_to_tail_direct); // M7
+}
+bool LeaderMigrating::op_relocate_inter_empty_no_cost() {
+    return perform_inter_move_with_empty_route(&LeaderMigrating::node_relocate_inter_with_empty_route_direct); // M8
 }
 
 bool LeaderMigrating::perform_intra_move(const IntraMemFn fn) {
@@ -585,6 +621,267 @@ bool LeaderMigrating::node_relocate_inter_with_empty_route(int *route1, int *rou
     length2 = 3;
     loading2 += instance->get_customer_demand_(x);
     w_upper_cost += change;
+
+    return true;
+}
+
+bool LeaderMigrating::node_relocate_intra_direct(int *route, int length) {
+    if (length <= 4) return false;
+
+    dist_i.param(Param(1, length - 2));
+    const int i = dist_i(random_engine);
+    dist_j.param(Param(1, length - 3));
+    const int t = dist_j(random_engine);
+    const int j = (t >= i) ? (t + 1) : t;
+
+    relocate_pos(route, i, j);
+    return true;
+}
+
+bool LeaderMigrating::node_relocate_inter_direct(int *route1, int *route2, int &length1, int &length2, int &loading1,
+    int &loading2) {
+    if (length1 < 3 || length2 < 3) return false;
+
+    int count_possible_r1_idx = 0;
+    for (int i = 1; i < length1 - 1; ++i) {
+        if (loading2 + instance->get_customer_demand_(route1[i]) <= instance->max_vehicle_capa_) {
+            ++count_possible_r1_idx;
+        }
+    }
+    if (count_possible_r1_idx == 0) return false;
+
+    dist_i.param(Param(0, count_possible_r1_idx - 1));
+    int pick = dist_i(random_engine);
+
+    int i_selected = -1;
+    for (int i = 1; i < length1 - 1; ++i) {
+        if (loading2 + instance->get_customer_demand_(route1[i]) <= instance->max_vehicle_capa_) {
+            if (pick-- == 0) { i_selected = i; break; }
+        }
+    }
+    const int i = i_selected;
+    dist_j.param(Param(0, length2 - 2));
+    const int j = dist_j(random_engine);
+
+    const int x = route1[i];
+    for (int p = i; p < length1 - 1; p++) {
+        route1[p] = route1[p + 1];
+    }
+    length1--;
+    loading1 -= instance->get_customer_demand_(x);
+    for (int q = length2; q > j + 1; q--) {
+        route2[q] = route2[q - 1];
+    }
+    route2[j + 1] = x;
+    length2++;
+    loading2 += instance->get_customer_demand_(x);
+
+    return true;
+}
+
+bool LeaderMigrating::node_swap_intra_direct(int *route, int length) {
+    if (length < 6) return false;
+
+    dist_i.param(Param(1, length - 4));
+    const int i = dist_i(random_engine);
+    dist_j.param(Param(i + 2, length - 2));
+    const int j = dist_j(random_engine);
+
+    std::swap(route[i], route[j]);
+    return true;
+}
+
+bool LeaderMigrating::node_swap_inter_direct(int *route1, int *route2, int &length1, int &length2, int &loading1,
+    int &loading2) {
+    if (length1 < 3 || length2 < 3) return false;
+
+    int chosen_i = -1;
+    int chosen_j = -1;
+    int64_t seen = 0;
+
+    for (int i = 1; i <= length1 - 2; ++i) {
+        const int demand_i = instance->get_customer_demand_(route1[i]);
+        for (int j = 1; j <= length2 - 2; ++j) {
+            const int demand_j = instance->get_customer_demand_(route2[j]);
+            if (loading1 - demand_i + demand_j > instance->max_vehicle_capa_) continue;
+            if (loading2 - demand_j + demand_i > instance->max_vehicle_capa_) continue;
+
+            ++seen;
+            dist_j.param(Param(1, static_cast<int>(seen)));
+            if (dist_j(random_engine) == 1) {
+                chosen_i = i;
+                chosen_j = j;
+            }
+        }
+    }
+
+    if (chosen_i < 0) return false;
+
+    const int i = chosen_i;
+    const int j = chosen_j;
+    const int demand_i = instance->get_customer_demand_(route1[i]);
+    const int demand_j = instance->get_customer_demand_(route2[j]);
+
+    std::swap(route1[i], route2[j]);
+    loading1 = loading1 - demand_i + demand_j;
+    loading2 = loading2 - demand_j + demand_i;
+
+    return true;
+}
+
+bool LeaderMigrating::two_opt_intra_direct(int *route, int length) {
+    if (length < 5) return false;
+
+    dist_i.param(Param(1, length - 3));
+    const int i = dist_i(random_engine);
+    dist_j.param(Param(i + 1, length - 2));
+    const int j = dist_j(random_engine);
+
+    std::reverse(route + i, route + j + 1);
+    return true;
+}
+
+bool LeaderMigrating::two_opt_inter_head_to_head_direct(int *route1, int *route2, int &length1, int &length2,
+    int &loading1, int &loading2) {
+    if (length1 < 3 || length2 < 3) return false;
+
+    dist_i.param(Param(0, length1 - 2));
+    const int n1 = dist_i(random_engine);
+    int partial_dem_r1 = 0;
+    for (int i = 0; i <= n1; i++) {
+        partial_dem_r1 += instance->get_customer_demand_(route1[i]);
+    }
+
+    int chosen_n2 = -1;
+    int chosen_partial_dem_r2 = 0;
+    int partial_dem_r2 = 0;
+    int seen = 0;
+
+    for (int n2 = 0; n2 < length2 - 1; ++n2) {
+        if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue;
+        partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
+
+        if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ ||
+            loading1 - partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_) {
+            continue;
+        }
+
+        ++seen;
+        dist_j.param(Param(1, seen));
+        if (dist_j(random_engine) == 1) {
+            chosen_n2 = n2;
+            chosen_partial_dem_r2 = partial_dem_r2;
+        }
+    }
+
+    if (chosen_n2 < 0) return false;
+
+    const int n2 = chosen_n2;
+    const int dem_r2_prefix = chosen_partial_dem_r2;
+
+    std::memcpy(temp_r1, route1, sizeof(int) * node_cap);
+    int counter1 = n1 + 1;
+    for (int i = n2; i >= 0; i--) {
+        route1[counter1++] = route2[i];
+    }
+    int counter2 = 0;
+    for (int i = length1 - 1; i >= n1 + 1; i--) {
+        temp_r2[counter2++] = temp_r1[i];
+    }
+    for (int i = n2 + 1; i < length2; i++) {
+        temp_r2[counter2++] = route2[i];
+    }
+    std::memcpy(route2, temp_r2, sizeof(int) * node_cap);
+    length1 = counter1;
+    length2 = counter2;
+    const int new_dem_sum_1 = partial_dem_r1 + dem_r2_prefix;
+    const int new_dem_sum_2 = loading1 - partial_dem_r1 + loading2 - dem_r2_prefix;
+    loading1 = new_dem_sum_1;
+    loading2 = new_dem_sum_2;
+
+    std::fill(route1 + length1, route1 + node_cap, 0);
+    std::fill(route2 + length2, route2 + node_cap, 0);
+
+    return true;
+}
+
+bool LeaderMigrating::two_opt_inter_head_to_tail_direct(int *route1, int *route2, int &length1, int &length2,
+    int &loading1, int &loading2) {
+    if (length1 < 3 || length2 < 3) return false;
+
+    dist_i.param(Param(0, length1 - 2));
+    const int n1 = dist_i(random_engine);
+    int partial_dem_r1 = 0;
+    for (int i = 0; i <= n1; i++) {
+        partial_dem_r1 += instance->get_customer_demand_(route1[i]);
+    }
+
+    int chosen_n2 = -1;
+    int chosen_partial_dem_r2 = 0;
+    int partial_dem_r2 = 0;
+    int seen = 0;
+
+    for (int n2 = 0; n2 < length2 - 1; ++n2) {
+        if ((n1 == length1 - 2 && n2 == 0) || (n1 == 0 && n2 == length2 - 2)) continue;
+        partial_dem_r2 += instance->get_customer_demand_(route2[n2]);
+
+        if (partial_dem_r1 + loading2 - partial_dem_r2 > instance->max_vehicle_capa_ ||
+            partial_dem_r2 + loading1 - partial_dem_r1 > instance->max_vehicle_capa_) {
+            continue;
+        }
+
+        ++seen;
+        dist_j.param(Param(1, seen));
+        if (dist_j(random_engine) == 1) {
+            chosen_n2 = n2;
+            chosen_partial_dem_r2 = partial_dem_r2;
+        }
+    }
+
+    if (chosen_n2 < 0) return false;
+
+    const int n2 = chosen_n2;
+    const int dem_r2_prefix = chosen_partial_dem_r2;
+
+    std::memcpy(temp_r1, route1, sizeof(int) * node_cap);
+    int counter1 = n1 + 1;
+    for (int i = n2 + 1; i < length2; i++) {
+        route1[counter1++] = route2[i];
+    }
+    int counter2 = n2 + 1;
+    for (int i = n1 + 1; i < length1; i++) {
+        route2[counter2++] = temp_r1[i];
+    }
+    length1 = counter1;
+    length2 = counter2;
+    const int new_dem_sum_1 = partial_dem_r1 + loading2 - dem_r2_prefix;
+    const int new_dem_sum_2 = dem_r2_prefix + loading1 - partial_dem_r1;
+    loading1 = new_dem_sum_1;
+    loading2 = new_dem_sum_2;
+
+    std::fill(route1 + length1, route1 + node_cap, 0);
+    std::fill(route2 + length2, route2 + node_cap, 0);
+
+    return true;
+}
+
+bool LeaderMigrating::node_relocate_inter_with_empty_route_direct(int *route1, int *route2, int &length1, int &length2,
+    int &loading1, int &loading2) {
+    if (length1 < 4 || length2 != 0) return false;
+
+    dist_i.param(Param(1, length1 - 2));
+    const int i = dist_i(random_engine);
+    const int x = route1[i];
+
+    for (int p = i; p < length1 - 1; p++) {
+        route1[p] = route1[p + 1];
+    }
+    length1--;
+    loading1 -= instance->get_customer_demand_(x);
+
+    route2[1] = x;
+    length2 = 3;
+    loading2 += instance->get_customer_demand_(x);
 
     return true;
 }
