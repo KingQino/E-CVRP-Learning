@@ -25,7 +25,8 @@ struct Parameters {
     bool enable_final_refinement; // Enable final follower refinement (default: true)
     int seed;                   // Random seed
 
-    // LAHC parameters (LAHC uses LeaderSingle only)
+    // LAHC parameters
+    int neigh;                          // LAHC neighbourhood leader type: 0 -> LeaderSingle, 1 -> LeaderSequential
     int history_length;                 // LAHC: history length
     int max_attempts;                   // LAHC: max_attempts determines how many times the neighbourhood (random) will be explored
     double low_opt_trigger_margin;      // LAHC/SHSCS: margin to trigger lower-level optimisation, >= 1.0
@@ -44,6 +45,7 @@ struct Parameters {
             enable_final_refinement(true),
             seed(0) {
 
+        neigh = 0;
         history_length = 5'723;
         max_attempts = 60;
         low_opt_trigger_margin = 1.05;   // Relative cost margin (≥ 1.0) within which the candidate solution must fall to trigger lower-level optimisation

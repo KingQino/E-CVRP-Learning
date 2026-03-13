@@ -30,7 +30,19 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prof_follower_run_calls = 0L;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    leader = new LeaderSingle(random_engine, instance, preprocessor);
+    switch (preprocessor->params.neigh) {
+        case 0:
+            leader = new LeaderSingle(random_engine, instance, preprocessor);
+            break;
+        case 1:
+            leader = new LeaderSequential(random_engine, instance, preprocessor);
+            break;
+        default:
+            std::cerr << "[WARN] Invalid -neigh value: " << preprocessor->params.neigh
+                      << ", fallback to LeaderSingle (0)." << std::endl;
+            leader = new LeaderSingle(random_engine, instance, preprocessor);
+            break;
+    }
     follower = new Follower(instance, preprocessor);
 }
 
@@ -325,6 +337,8 @@ void Lahc::save_log_for_profile() const {
 
     if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
         single->write_operator_profile(log_profile);
+    } else if (const auto* sequential = dynamic_cast<const LeaderSequential*>(leader)) {
+        sequential->write_operator_profile(log_profile);
     }
 
     log_profile.close();

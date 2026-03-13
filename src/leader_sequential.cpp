@@ -63,25 +63,24 @@ LeaderSequential::~LeaderSequential() noexcept {
     delete[] this->v_demand_sum_per_route;
 }
 
-bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &/*history_val*/) {
+bool LeaderSequential::neighbourhood_explore(Individual* ind, const double &history_val) {
     start_chain(ind);
+    history_cost = history_val;
 
     const int chain_length = next_luby_length();
 
-    bool is_successful = false;
     for (int step = 0; step < chain_length; ++step) {
         const bool has_moved = apply_random_operator_step();
+        if (!has_moved) continue;
 
-        if (has_moved && v_upper_cost < upper_cost ) {
-            is_successful = true;
-            break;
+        const double change = v_upper_cost - upper_cost;
+        if (accept(AcceptRule::Late, change)) {
+            export_working_individual(ind);
+            return true;
         }
     }
 
-    if (is_successful) export_working_individual(ind);
-
-
-    return is_successful;
+    return false;
 }
 
 void LeaderSequential::on_after_load(const Individual *ind) {
