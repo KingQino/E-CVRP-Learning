@@ -169,7 +169,7 @@ bool LeaderMigrating::perform_intra_move(const IntraMemFn fn) {
     const int r = dist_route(random_engine);
     ensure_writable(r);
 
-    return (this->*fn)(w_routes[r], w_num_nodes_per_route[r], AcceptRule::Late);
+    return (this->*fn)(w_routes[r], w_num_nodes_per_route[r]);
 }
 
 bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
@@ -186,7 +186,7 @@ bool LeaderMigrating::perform_inter_move(const InterMemFn fn) {
     ensure_writable(r2);
 
     const bool is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
-        w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
+        w_demand_sum_per_route[r1], w_demand_sum_per_route[r2]);
 
     if (is_moved) {
         clean_empty_routes(r1, r2);
@@ -206,7 +206,7 @@ bool LeaderMigrating::perform_inter_move_with_empty_route(const InterMemFn fn) {
     ensure_empty_writable(r2);
 
     const bool is_moved = (this->*fn)(w_routes[r1], w_routes[r2], w_num_nodes_per_route[r1], w_num_nodes_per_route[r2],
-        w_demand_sum_per_route[r1], w_demand_sum_per_route[r2], AcceptRule::Late);
+        w_demand_sum_per_route[r1], w_demand_sum_per_route[r2]);
 
     if (is_moved) w_num_routes++;
 
@@ -245,9 +245,8 @@ void LeaderMigrating::clean_empty_routes(const int r1, const int r2) {
     std::fill(touched + w_num_routes, touched + route_cap, 0);
 }
 
-bool LeaderMigrating::node_relocate_intra(int *route, int length, AcceptRule rule) {
+bool LeaderMigrating::node_relocate_intra(int *route, int length) {
     if (length <= 4) return false;
-    (void)rule;
 
     dist_i.param(Param(1, length - 2));
     const int i = dist_i(random_engine);
@@ -280,9 +279,8 @@ bool LeaderMigrating::node_relocate_intra(int *route, int length, AcceptRule rul
 }
 
 bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
-    int &loading2, AcceptRule rule) {
+    int &loading2) {
     if (length1 < 3 || length2 < 3) return false;
-    (void)rule;
 
     int count_possible_r1_idx = 0;
     for (int i = 1; i < length1 - 1; ++i) {
@@ -330,9 +328,8 @@ bool LeaderMigrating::node_relocate_inter(int *route1, int *route2, int &length1
     return true;
 }
 
-bool LeaderMigrating::node_swap_intra(int *route, int length, AcceptRule rule) {
+bool LeaderMigrating::node_swap_intra(int *route, int length) {
     if (length < 6) return false;
-    (void)rule;
 
     dist_i.param(Param(1, length - 4));
     const int i = dist_i(random_engine);
@@ -356,9 +353,8 @@ bool LeaderMigrating::node_swap_intra(int *route, int length, AcceptRule rule) {
 }
 
 bool LeaderMigrating::node_swap_inter(int *route1, int *route2, int &length1, int &length2, int &loading1,
-    int &loading2, AcceptRule rule) {
+    int &loading2) {
     if (length1 < 3 || length2 < 3) return false;
-    (void)rule;
 
     int chosen_i = -1, chosen_j = -1;
     int64_t seen = 0;
@@ -404,9 +400,8 @@ bool LeaderMigrating::node_swap_inter(int *route1, int *route2, int &length1, in
     return true;
 }
 
-bool LeaderMigrating::two_opt_intra(int *route, int length, AcceptRule rule) {
+bool LeaderMigrating::two_opt_intra(int *route, int length) {
     if (length < 5) return false;
-    (void)rule;
 
     dist_i.param(Param(1, length - 3));
     const int i = dist_i(random_engine);
@@ -426,9 +421,8 @@ bool LeaderMigrating::two_opt_intra(int *route, int length, AcceptRule rule) {
 }
 
 bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &length1, int &length2, int &loading1,
-    int &loading2, AcceptRule rule) {
+    int &loading2) {
     if (length1 < 3 || length2 < 3) return false;
-    (void)rule;
 
     dist_i.param(Param(0, length1 - 2));
     const int n1 = dist_i(random_engine);
@@ -499,9 +493,8 @@ bool LeaderMigrating::two_opt_inter_head_to_head(int *route1, int *route2, int &
 }
 
 bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &length1, int &length2, int &loading1,
-    int &loading2, AcceptRule rule) {
+    int &loading2) {
     if (length1 < 3 || length2 < 3) return false;
-    (void)rule;
 
     dist_i.param(Param(0, length1 - 2));
     const int n1 = dist_i(random_engine);
@@ -568,9 +561,8 @@ bool LeaderMigrating::two_opt_inter_head_to_tail(int *route1, int *route2, int &
 }
 
 bool LeaderMigrating::node_relocate_inter_with_empty_route(int *route1, int *route2, int &length1, int &length2,
-    int &loading1, int &loading2, AcceptRule rule) {
+    int &loading1, int &loading2) {
     if (length1 < 4 || length2 != 0) return false;
-    (void)rule;
 
     dist_i.param(Param(1, length1 - 2));
     const int i = dist_i(random_engine);

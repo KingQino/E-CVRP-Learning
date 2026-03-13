@@ -68,9 +68,8 @@ protected:
     };
 
     using OpFn       = bool (LeaderMigrating::*)();
-    using IntraMemFn = bool (LeaderMigrating::*)(int* route, int length, AcceptRule);
-    using InterMemFn = bool (LeaderMigrating::*)(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2,
-        AcceptRule);
+    using IntraMemFn = bool (LeaderMigrating::*)(int* route, int length);
+    using InterMemFn = bool (LeaderMigrating::*)(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);
 
     /* ============================ */
     /* Operator selection (table)   */
@@ -107,16 +106,16 @@ protected:
     /* Operators (primitive moves)  */
     void clean_empty_routes(int r1, int r2);
 
-    bool node_relocate_intra(int* route, int length, AcceptRule rule);
-    bool node_swap_intra(int* route, int length, AcceptRule rule);
-    bool two_opt_intra(int* route, int length, AcceptRule rule);
+    bool node_relocate_intra(int* route, int length);
+    bool node_swap_intra(int* route, int length);
+    bool two_opt_intra(int* route, int length);
 
-    bool node_relocate_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
-    bool node_swap_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
-    bool two_opt_inter_head_to_head(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
-    bool two_opt_inter_head_to_tail(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool node_relocate_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool node_swap_inter(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool two_opt_inter_head_to_head(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool two_opt_inter_head_to_tail(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
 
-    bool node_relocate_inter_with_empty_route(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2, AcceptRule rule);
+    bool node_relocate_inter_with_empty_route(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
 
     /* ============================ */
     /* Commit helper                */
