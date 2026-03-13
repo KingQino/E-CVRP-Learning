@@ -56,6 +56,7 @@ protected:
     static constexpr int kNumInterNeigh = 4;
     static constexpr int kNumInterEmptyNeigh = 1;
     static constexpr int kNumOps = kNumIntraNeigh + kNumInterNeigh + kNumInterEmptyNeigh;
+    static constexpr int kWorstCostDistanceCallsPerMove = 8;
     static inline constexpr std::array<const char*, kNumOps> kOpLabels = {
         "M1_relocate_intra",
         "M2_relocate_inter",
@@ -110,7 +111,6 @@ protected:
     std::uniform_int_distribution<int> dist_i;
     std::uniform_int_distribution<int> dist_j;
 
-    bool enable_op_profile = false;
     std::array<double, kNumOps> op_time_sec{};
     std::array<long, kNumOps> op_call_counts{};
     std::array<long, kNumOps> op_accept_counts{};

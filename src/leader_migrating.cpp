@@ -12,7 +12,6 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
     : Leader(engine, instance, preprocessor),
       op_selector(0, kNumOps - 1) {
 
-    this->enable_op_profile = preprocessor->params.enable_logging;
     this->luby_iter = 1;
     this->max_chain_len = preprocessor->params.max_chain_length;
 
@@ -82,17 +81,17 @@ bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &histo
     int last_moved_op = -1;
 
     const int chain_length = next_luby_length();
+    const int edge_count = instance->num_customer_ + w_num_routes;
+    const int threshold_chain_len = std::max(1, (edge_count + kWorstCostDistanceCallsPerMove - 1) / kWorstCostDistanceCallsPerMove);
+    const bool use_no_cost_ops = chain_length > threshold_chain_len;
+    const auto& op_table = use_no_cost_ops ? ops_no_cost : ops;
+
     for (int step = 0; step < chain_length; ++step) {
         const int op = op_selector(random_engine);
-        bool has_moved = false;
-        if (enable_op_profile) {
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            has_moved = (this->*ops[op])();
-            op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            ++op_call_counts[op];
-        } else {
-            has_moved = (this->*ops[op])();
-        }
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        const bool has_moved = (this->*op_table[op])();
+        op_time_sec[op] += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        ++op_call_counts[op];
 
         if (has_moved) {
             has_any_moved = true;
@@ -102,11 +101,16 @@ bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &histo
 
     if (!has_any_moved) return false;
 
+    if (use_no_cost_ops) {
+        w_upper_cost = instance->calculate_total_dist_follower(w_routes, w_num_routes, w_num_nodes_per_route);
+        instance->evals_ += (instance->num_customer_ + w_num_routes) / static_cast<double>(instance->problem_size_);
+    }
+
     const double change = w_upper_cost - upper_cost;
     if (!accept(AcceptRule::Late, change)) return false;
 
     materialize_working_solution(ind);
-    if (enable_op_profile && last_moved_op >= 0) ++op_accept_counts[last_moved_op];
+    if (last_moved_op >= 0) ++op_accept_counts[last_moved_op];
     return true;
 }
 
