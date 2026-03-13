@@ -59,6 +59,8 @@ set(DEPENDENCIES
         src/leader.cpp
         include/leader_single.hpp
         src/leader_single.cpp
+        include/leader_migrating.hpp
+        src/leader_migrating.cpp
         include/leader_sequential.hpp
         src/leader_sequential.cpp
 )

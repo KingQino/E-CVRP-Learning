@@ -26,7 +26,7 @@ struct Parameters {
     int seed;                   // Random seed
 
     // LAHC parameters
-    int neigh;                          // LAHC neighbourhood leader type: 0 -> LeaderSingle, 1 -> LeaderSequential
+    int neigh;                          // LAHC neighbourhood leader type: 0 -> LeaderSingle, 1 -> LeaderSequential, 2 -> LeaderMigrating
     int history_length;                 // LAHC: history length
     int max_attempts;                   // LAHC: max_attempts determines how many times the neighbourhood (random) will be explored
     double low_opt_trigger_margin;      // LAHC/SHSCS: margin to trigger lower-level optimisation, >= 1.0

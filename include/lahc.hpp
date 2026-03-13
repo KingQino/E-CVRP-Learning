@@ -8,6 +8,7 @@
 #include "case.hpp"
 #include "initializer.hpp"
 #include "leader_single.hpp"
+#include "leader_migrating.hpp"
 #include "leader_sequential.hpp"
 #include "follower.hpp"
 #include "individual.hpp"

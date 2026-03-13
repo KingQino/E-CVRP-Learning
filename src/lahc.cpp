@@ -37,6 +37,9 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
         case 1:
             leader = new LeaderSequential(random_engine, instance, preprocessor);
             break;
+        case 2:
+            leader = new LeaderMigrating(random_engine, instance, preprocessor);
+            break;
         default:
             std::cerr << "[WARN] Invalid -neigh value: " << preprocessor->params.neigh
                       << ", fallback to LeaderSingle (0)." << std::endl;
@@ -337,6 +340,8 @@ void Lahc::save_log_for_profile() const {
 
     if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
         single->write_operator_profile(log_profile);
+    } else if (const auto* migrating = dynamic_cast<const LeaderMigrating*>(leader)) {
+        migrating->write_operator_profile(log_profile);
     } else if (const auto* sequential = dynamic_cast<const LeaderSequential*>(leader)) {
         sequential->write_operator_profile(log_profile);
     }
