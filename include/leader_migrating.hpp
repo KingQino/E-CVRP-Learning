@@ -51,6 +51,15 @@ protected:
     const Individual* base_ind_ = nullptr;
 
     /* ============================ */
+    /* Best-prefix snapshot (chain) */
+    int* best_buf_ = nullptr;
+    int** best_routes_ = nullptr;
+    int* best_num_nodes_per_route_ = nullptr;
+    int* best_demand_sum_per_route_ = nullptr;
+    int best_num_routes_ = 0;
+    double best_upper_cost_ = 0.0;
+
+    /* ============================ */
     /* Config / constants / types   */
     static constexpr int kNumIntraNeigh = 3;
     static constexpr int kNumInterNeigh = 4;
@@ -146,6 +155,8 @@ protected:
     /* ============================ */
     /* Commit helper                */
     void materialize_working_solution(Individual* ind);
+    void save_best_snapshot();
+    void restore_best_snapshot();
 
     static int luby_value_u64(uint64_t i) noexcept;
     [[nodiscard]] int next_luby_length();

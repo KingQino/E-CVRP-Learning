@@ -51,6 +51,17 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
     std::memset(w_num_nodes_per_route, 0, sizeof(int) * route_cap);
     w_demand_sum_per_route = new int[route_cap];
     std::memset(w_demand_sum_per_route, 0, sizeof(int) * route_cap);
+
+    best_routes_ = new int*[route_cap];
+    best_buf_ = new int[route_cap * node_cap];
+    for (int r = 0; r < route_cap; ++r) {
+        best_routes_[r] = best_buf_ + r * node_cap;
+        std::memset(best_routes_[r], 0, sizeof(int) * node_cap);
+    }
+    best_num_nodes_per_route_ = new int[route_cap];
+    std::memset(best_num_nodes_per_route_, 0, sizeof(int) * route_cap);
+    best_demand_sum_per_route_ = new int[route_cap];
+    std::memset(best_demand_sum_per_route_, 0, sizeof(int) * route_cap);
 }
 
 LeaderMigrating::~LeaderMigrating() noexcept {
@@ -60,6 +71,10 @@ LeaderMigrating::~LeaderMigrating() noexcept {
     delete[] touched;
     delete[] w_num_nodes_per_route;
     delete[] w_demand_sum_per_route;
+    delete[] best_buf_;
+    delete[] best_routes_;
+    delete[] best_num_nodes_per_route_;
+    delete[] best_demand_sum_per_route_;
 }
 
 bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &history_val) {
@@ -79,6 +94,8 @@ bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &histo
 
     bool has_any_moved = false;
     int last_moved_op = -1;
+    int best_moved_op = -1;
+    bool has_best_snapshot = false;
 
     const int chain_length = next_luby_length();
     const int edge_count = instance->num_customer_ + w_num_routes;
@@ -96,21 +113,31 @@ bool LeaderMigrating::neighbourhood_explore(Individual* ind, const double &histo
         if (has_moved) {
             has_any_moved = true;
             last_moved_op = op;
+            if (!use_no_cost_ops && (!has_best_snapshot || w_upper_cost < best_upper_cost_ - EPSILON)) {
+                save_best_snapshot();
+                best_moved_op = op;
+                has_best_snapshot = true;
+            }
         }
     }
 
     if (!has_any_moved) return false;
 
+    int accepted_op = last_moved_op;
+
     if (use_no_cost_ops) {
         w_upper_cost = instance->calculate_total_dist_follower(w_routes, w_num_routes, w_num_nodes_per_route);
         instance->evals_ += (instance->num_customer_ + w_num_routes) / static_cast<double>(instance->problem_size_);
+    } else if (has_best_snapshot) {
+        restore_best_snapshot();
+        accepted_op = best_moved_op;
     }
 
     const double change = w_upper_cost - upper_cost;
     if (!accept(AcceptRule::Late, change)) return false;
 
     materialize_working_solution(ind);
-    if (last_moved_op >= 0) ++op_accept_counts[last_moved_op];
+    if (accepted_op >= 0) ++op_accept_counts[accepted_op];
     return true;
 }
 
@@ -132,6 +159,32 @@ void LeaderMigrating::materialize_working_solution(Individual* ind) {
     }
     for (int r = 0; r < w_num_routes; ++r) {
         std::memcpy(ind->routes[r], w_routes[r], sizeof(int) * node_cap);
+    }
+}
+
+void LeaderMigrating::save_best_snapshot() {
+    best_num_routes_ = w_num_routes;
+    best_upper_cost_ = w_upper_cost;
+
+    std::memcpy(best_num_nodes_per_route_, w_num_nodes_per_route, sizeof(int) * route_cap);
+    std::memcpy(best_demand_sum_per_route_, w_demand_sum_per_route, sizeof(int) * route_cap);
+
+    for (int r = 0; r < best_num_routes_; ++r) {
+        std::memcpy(best_routes_[r], w_routes[r], sizeof(int) * node_cap);
+    }
+}
+
+void LeaderMigrating::restore_best_snapshot() {
+    w_num_routes = best_num_routes_;
+    w_upper_cost = best_upper_cost_;
+
+    std::memcpy(w_num_nodes_per_route, best_num_nodes_per_route_, sizeof(int) * route_cap);
+    std::memcpy(w_demand_sum_per_route, best_demand_sum_per_route_, sizeof(int) * route_cap);
+
+    std::memset(touched, 0, sizeof(uint8_t) * route_cap);
+    for (int r = 0; r < w_num_routes; ++r) {
+        w_routes[r] = best_routes_[r];
+        touched[r] = 1;
     }
 }
 
