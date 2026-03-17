@@ -162,7 +162,7 @@ void Lahc::run_heuristic() {
         }
 
         within_budget = stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
-    } while ((iter < 100'000L || idle_iter < iter / 50) && ratio_successful_moves > 0.001 && within_budget);
+    } while ((iter < 100'000L || idle_iter < iter / 50) && within_budget);
 
 }
 
