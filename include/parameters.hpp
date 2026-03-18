@@ -26,13 +26,13 @@ struct Parameters {
     int seed;                   // Random seed
 
     // LAHC parameters
-    int neigh;                          // LAHC neighbourhood leader type: 0 -> LeaderSingle, 1 -> LeaderSequential, 2 -> LeaderMigrating
+    int neigh;                          // LAHC neighbourhood leader type: 0 -> LeaderSingle, 1 -> LeaderSequential, 2 -> LeaderMigrating, 3 -> LeaderTriumph
     int history_length;                 // LAHC: history length
     int max_attempts;                   // LAHC: max_attempts determines how many times the neighbourhood (random) will be explored
     double low_opt_trigger_margin;      // LAHC/SHSCS: margin to trigger lower-level optimisation, >= 1.0
     double noise_lb;                    // LAHC: The lower bound of noise range for history list value
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
-    int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
+    int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence, also used as the perturbation cap in LeaderTriumph
 
     // Constructor: Initializes default values
     Parameters() :

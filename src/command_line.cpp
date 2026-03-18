@@ -86,13 +86,13 @@ void CommandLine::display_help() {
               << "  -exp [0|1]                   : Activate experimental mode (default: 0)\n"
               << "  -refine [0|1]                : Enable final follower refinement (default: 1)\n"
               << "  -seed [int]                  : Random seed (default: 0)\n"
-              << "  -neigh [0|1|2]               : LAHC leader type, 0: LeaderSingle, 1: LeaderSequential, 2: LeaderMigrating (default: 0)\n"
+              << "  -neigh [0|1|2|3]             : LAHC leader type, 0: LeaderSingle, 1: LeaderSequential, 2: LeaderMigrating, 3: LeaderTriumph (default: 0)\n"
               << "  -his_len [int]               : LAHC history length (ignored by SHSCS) (default: 5723)\n"
-              << "  -max_attempts [int]          : LAHC max attempts for LeaderSingle (ignored by SHSCS) (default: 60)\n"
+              << "  -max_attempts [int]          : LAHC max attempts for LeaderSingle/LeaderTriumph exploitation (ignored by SHSCS) (default: 60)\n"
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
-              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
+              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length, also LeaderTriumph perturbation cap (default: 1024)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 

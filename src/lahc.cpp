@@ -28,6 +28,8 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prof_follower_refine_sec = 0.0;
     prof_leader_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
+    last_macro_iter = 0L;
+    macro_fail_streak = 0;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     switch (preprocessor->params.neigh) {
@@ -39,6 +41,9 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
             break;
         case 2:
             leader = new LeaderMigrating(random_engine, instance, preprocessor);
+            break;
+        case 3:
+            leader = new LeaderTriumph(random_engine, instance, preprocessor);
             break;
         default:
             std::cerr << "[WARN] Invalid -neigh value: " << preprocessor->params.neigh
@@ -97,6 +102,8 @@ void Lahc::initialize_heuristic() {
     this->idle_iter = 0L;
     this->ratio_successful_moves = 1.0; // the largest decimal value
     this->num_successful_moves_per_history = static_cast<double>(history_length);
+    this->last_macro_iter = 0L;
+    this->macro_fail_streak = 0;
 }
 
 void Lahc::run_heuristic() {
@@ -123,14 +130,54 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        bool has_moved;
-        if (enable_logging) {
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            has_moved = leader->neighbourhood_explore(current, history_cost);
-            prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            ++prof_leader_neigh_calls;
-        } else {
-            has_moved = leader->neighbourhood_explore(current, history_cost);
+        bool has_moved = false;
+
+        if (preprocessor->params.neigh == 3) {
+            if (auto* triumph = dynamic_cast<LeaderTriumph*>(leader)) {
+                const long edge_count = static_cast<long>(instance->num_customer_ + current->num_routes);
+                const long macro_trigger = std::max(300L, 3L * edge_count);
+                const long macro_cooldown = std::max(120L, edge_count);
+                const bool should_trigger_macro = idle_iter >= macro_trigger && (iter - last_macro_iter) >= macro_cooldown;
+
+                if (should_trigger_macro) {
+                    int strength_level = 0;
+                    if (idle_iter >= 4 * macro_trigger) {
+                        strength_level = 3;
+                    } else if (idle_iter >= 3 * macro_trigger) {
+                        strength_level = 2;
+                    } else if (idle_iter >= 2 * macro_trigger) {
+                        strength_level = 1;
+                    }
+                    strength_level = std::min(3, strength_level + macro_fail_streak);
+
+                    if (enable_logging) {
+                        const auto t0 = std::chrono::high_resolution_clock::now();
+                        has_moved = triumph->macro_perturb(current, history_cost, strength_level);
+                        prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+                        ++prof_leader_neigh_calls;
+                    } else {
+                        has_moved = triumph->macro_perturb(current, history_cost, strength_level);
+                    }
+
+                    last_macro_iter = iter;
+                    if (has_moved) {
+                        macro_fail_streak = 0;
+                    } else {
+                        macro_fail_streak = std::min(macro_fail_streak + 1, 3);
+                    }
+                }
+            }
+        }
+
+        if (!has_moved) {
+            if (enable_logging) {
+                const auto t0 = std::chrono::high_resolution_clock::now();
+                has_moved = leader->neighbourhood_explore(current, history_cost);
+                prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+                ++prof_leader_neigh_calls;
+            } else {
+                has_moved = leader->neighbourhood_explore(current, history_cost);
+            }
         }
         if (has_moved) num_successful_moves_per_history++;
         double candidate_cost = current->upper_cost;
@@ -178,6 +225,8 @@ double Lahc::run() {
     prof_follower_refine_sec = 0.0;
     prof_leader_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
+    last_macro_iter = 0L;
+    macro_fail_streak = 0;
 
     if (enable_logging) {
         open_log_for_evolution();  // Open log if logging is enabled
@@ -340,6 +389,8 @@ void Lahc::save_log_for_profile() const {
 
     if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
         single->write_operator_profile(log_profile);
+    } else if (const auto* triumph = dynamic_cast<const LeaderTriumph*>(leader)) {
+        triumph->write_operator_profile(log_profile);
     } else if (const auto* migrating = dynamic_cast<const LeaderMigrating*>(leader)) {
         migrating->write_operator_profile(log_profile);
     } else if (const auto* sequential = dynamic_cast<const LeaderSequential*>(leader)) {

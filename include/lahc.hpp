@@ -8,6 +8,7 @@
 #include "case.hpp"
 #include "initializer.hpp"
 #include "leader_single.hpp"
+#include "leader_triumph.hpp"
 #include "leader_migrating.hpp"
 #include "leader_sequential.hpp"
 #include "follower.hpp"
@@ -44,6 +45,8 @@ public:
     double prof_follower_refine_sec;
     long prof_leader_neigh_calls;
     long prof_follower_run_calls;
+    long last_macro_iter;
+    int macro_fail_streak;
 
     Initializer* initializer;
     Leader* leader;
