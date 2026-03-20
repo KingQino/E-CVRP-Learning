@@ -152,7 +152,7 @@ bool LeaderSingle::perform_inter_move(const InterMemFn fn) {
 }
 
 bool LeaderSingle::perform_inter_move_with_empty_route(const InterMemFn fn) {
-    if (num_routes < 1) return false;
+    if (num_routes < 1 || num_routes >= route_cap) return false;
 
     bool is_moved = false;
     int search_depth = 0;
@@ -161,6 +161,10 @@ bool LeaderSingle::perform_inter_move_with_empty_route(const InterMemFn fn) {
         dist_route.param(Param(0, num_routes - 1));
         const int r1 = dist_route(random_engine);
         const int r2 = num_routes; // empty route
+
+        std::memset(routes[r2], 0, sizeof(int) * node_cap);
+        num_nodes_per_route[r2] = 0;
+        demand_sum_per_route[r2] = 0;
 
         is_moved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
             demand_sum_per_route[r1], demand_sum_per_route[r2], AcceptRule::Late);
@@ -518,6 +522,7 @@ bool LeaderSingle::node_relocate_inter_with_empty_route(int *route1, int *route2
     if (length1 < 4 || length2 != 0) return false; // make sure it won't generate empty route
 
     bool has_moved = false;
+    const int depot = instance->depot_;
 
     dist_i.param(Param(1, length1 - 2));
     const int i = dist_i(random_engine);
@@ -526,8 +531,8 @@ bool LeaderSingle::node_relocate_inter_with_empty_route(int *route1, int *route2
     const double original_cost = instance->get_distance(route1[i - 1], x) +
                                  instance->get_distance(x, route1[i + 1]);
     const double modified_cost = instance->get_distance(route1[i - 1], route1[i + 1]) +
-                                 instance->get_distance(route2[0], x) +
-                                 instance->get_distance(x, route2[1]);
+                                 instance->get_distance(depot, x) +
+                                 instance->get_distance(x, depot);
 
     const double change = modified_cost - original_cost;
     if (accept(rule, change)) {
@@ -537,9 +542,11 @@ bool LeaderSingle::node_relocate_inter_with_empty_route(int *route1, int *route2
         length1--;
         loading1 -= instance->get_customer_demand_(x);
 
+        route2[0] = depot;
         route2[1] = x;
+        route2[2] = depot;
         length2 = 3;
-        loading2 += instance->get_customer_demand_(x);
+        loading2 = instance->get_customer_demand_(x);
         upper_cost += change;
 
         has_moved = true;
