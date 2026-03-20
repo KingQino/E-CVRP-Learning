@@ -86,6 +86,28 @@ void Leader::greedy_descent(Individual *ind) {
     export_individual(ind);
 }
 
+void Leader::one_greedy_path(Individual *ind) {
+    load_individual(ind);
+
+    std::shuffle(greedy_move_indices.begin(), greedy_move_indices.end(), random_engine);
+
+    for (const int choice : greedy_move_indices) {
+        if (choice < kNumIntraGreedy) {
+            perform_intra_move_greedy(intra_greedy_moves[choice]);
+        } else {
+            const int inter_idx = choice - kNumIntraGreedy;
+            if (inter_idx < kNumInterGreedy) {
+                perform_inter_move_greedy(inter_greedy_moves[inter_idx]);
+            } else {
+                std::cerr << "Invalid greedy move index: " << inter_idx << '\n';
+                std::exit(1);
+            }
+        }
+    }
+
+    export_individual(ind);
+}
+
 void Leader::prepare_greedy_moves() {
     intra_greedy_moves = {
         &Leader::move1_intra_impro,

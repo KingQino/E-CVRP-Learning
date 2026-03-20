@@ -7,10 +7,7 @@
 
 #include "case.hpp"
 #include "initializer.hpp"
-#include "leader_single.hpp"
 #include "leader_triumph.hpp"
-#include "leader_migrating.hpp"
-#include "leader_sequential.hpp"
 #include "follower.hpp"
 #include "individual.hpp"
 #include "heuristic_interface.hpp"
@@ -47,7 +44,7 @@ public:
     long prof_follower_run_calls;
 
     Initializer* initializer;
-    Leader* leader;
+    LeaderTriumph* leader;
     Follower* follower;
 
     Lahc(int seed, Case *instance, Preprocessor* preprocessor);

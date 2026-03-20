@@ -31,22 +31,10 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     switch (preprocessor->params.neigh) {
-        case 0:
-            leader = new LeaderSingle(random_engine, instance, preprocessor);
-            break;
-        case 1:
-            leader = new LeaderSequential(random_engine, instance, preprocessor);
-            break;
-        case 2:
-            leader = new LeaderMigrating(random_engine, instance, preprocessor);
-            break;
         case 3:
             leader = new LeaderTriumph(random_engine, instance, preprocessor);
             break;
         default:
-            std::cerr << "[WARN] Invalid -neigh value: " << preprocessor->params.neigh
-                      << ", fallback to LeaderSingle (0)." << std::endl;
-            leader = new LeaderSingle(random_engine, instance, preprocessor);
             break;
     }
     follower = new Follower(instance, preprocessor);
@@ -126,14 +114,35 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
+        bool should_trigger_perturb = false;
+        should_trigger_perturb = idle_iter >= std::max(300, 3 * instance->num_customer_);
+
         bool has_moved;
         if (enable_logging) {
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            has_moved = leader->neighbourhood_explore(current, history_cost);
-            prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            ++prof_leader_neigh_calls;
+            if (should_trigger_perturb) {
+                leader->perturb(current);
+                leader->one_greedy_path(current);
+                // for (int i =0; i < history_length; i++) {
+                //     history_list[i] = current->upper_cost * history_noise(random_engine);
+                // }
+                has_moved = true;
+            } else {
+                const auto t0 = std::chrono::high_resolution_clock::now();
+                has_moved = leader->neighbourhood_explore(current, history_cost);
+                prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+                ++prof_leader_neigh_calls;
+            }
         } else {
-            has_moved = leader->neighbourhood_explore(current, history_cost);
+            if (should_trigger_perturb) {
+                leader->perturb(current);
+                leader->one_greedy_path(current);
+                // for (int i =0; i < history_length; i++) {
+                //     history_list[i] = current->upper_cost * history_noise(random_engine);
+                // }
+                has_moved = true;
+            } else {
+                has_moved = leader->neighbourhood_explore(current, history_cost);
+            }
         }
         if (has_moved) num_successful_moves_per_history++;
         double candidate_cost = current->upper_cost;
@@ -341,13 +350,13 @@ void Lahc::save_log_for_profile() const {
     write_profile_row("follower_total", follower_total, prof_follower_run_calls, follower_share);
     log_profile << "\n";
 
-    if (const auto* single = dynamic_cast<const LeaderSingle*>(leader)) {
+    if (const auto* single = dynamic_cast<const LeaderTriumph*>(leader)) {
         single->write_operator_profile(log_profile);
     } else if (const auto* triumph = dynamic_cast<const LeaderTriumph*>(leader)) {
         triumph->write_operator_profile(log_profile);
-    } else if (const auto* migrating = dynamic_cast<const LeaderMigrating*>(leader)) {
+    } else if (const auto* migrating = dynamic_cast<const LeaderTriumph*>(leader)) {
         migrating->write_operator_profile(log_profile);
-    } else if (const auto* sequential = dynamic_cast<const LeaderSequential*>(leader)) {
+    } else if (const auto* sequential = dynamic_cast<const LeaderTriumph*>(leader)) {
         sequential->write_operator_profile(log_profile);
     }
 
