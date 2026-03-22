@@ -93,6 +93,9 @@ void Lahc::initialize_heuristic() {
 void Lahc::run_heuristic() {
     bool within_budget;
     const bool need_iteration_duration = (stop_criteria == 1) || enable_logging;
+    const long perturb_trigger = std::max(400L, 4L * static_cast<long>(instance->num_customer_));
+    const long perturb_cooldown = std::max(400L, static_cast<long>(instance->num_customer_));
+    long last_perturb_iter = -perturb_cooldown;
 
     do {
 
@@ -114,18 +117,22 @@ void Lahc::run_heuristic() {
             num_successful_moves_per_history = 0.;
         }
 
-        bool should_trigger_perturb = false;
-        should_trigger_perturb = idle_iter >= std::max(300, 3 * instance->num_customer_);
+        const bool should_trigger_perturb =
+            idle_iter >= perturb_trigger &&
+            (iter - last_perturb_iter) >= perturb_cooldown;
 
         bool has_moved;
+        bool triggered_perturb = false;
         if (enable_logging) {
             if (should_trigger_perturb) {
                 leader->perturb(current);
-                leader->one_greedy_path(current);
+                leader->one_greedy_pass(current);
                 // for (int i =0; i < history_length; i++) {
                 //     history_list[i] = current->upper_cost * history_noise(random_engine);
                 // }
                 has_moved = true;
+                triggered_perturb = true;
+                last_perturb_iter = iter;
             } else {
                 const auto t0 = std::chrono::high_resolution_clock::now();
                 has_moved = leader->neighbourhood_explore(current, history_cost);
@@ -135,11 +142,13 @@ void Lahc::run_heuristic() {
         } else {
             if (should_trigger_perturb) {
                 leader->perturb(current);
-                leader->one_greedy_path(current);
+                leader->one_greedy_pass(current);
                 // for (int i =0; i < history_length; i++) {
                 //     history_list[i] = current->upper_cost * history_noise(random_engine);
                 // }
                 has_moved = true;
+                triggered_perturb = true;
+                last_perturb_iter = iter;
             } else {
                 has_moved = leader->neighbourhood_explore(current, history_cost);
             }
@@ -149,7 +158,11 @@ void Lahc::run_heuristic() {
         global_best_upper_cost = std::min(global_best_upper_cost, candidate_cost);
 
         // idle judgement and counting
-        idle_iter = candidate_cost >= current_cost ? idle_iter + 1 : 0;
+        if (triggered_perturb) {
+            idle_iter = 0;
+        } else {
+            idle_iter = candidate_cost >= current_cost ? idle_iter + 1 : 0;
+        }
         // update the history list
         history_list[v] = std::min(candidate_cost, history_cost);
 

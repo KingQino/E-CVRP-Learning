@@ -32,7 +32,7 @@ public:
     // Common greedy phase shared by all leaders
     void greedy_descent(Individual* ind);
 
-    void one_greedy_path(Individual* ind);
+    void one_greedy_pass(Individual* ind);
 
     // Shared state (points to Individual buffers after load_individual)
     Case* instance = nullptr;

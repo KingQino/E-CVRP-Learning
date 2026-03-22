@@ -86,7 +86,7 @@ void Leader::greedy_descent(Individual *ind) {
     export_individual(ind);
 }
 
-void Leader::one_greedy_path(Individual *ind) {
+void Leader::one_greedy_pass(Individual *ind) {
     load_individual(ind);
 
     std::shuffle(greedy_move_indices.begin(), greedy_move_indices.end(), random_engine);
