@@ -80,9 +80,24 @@ bool LeaderTriumph::neighbourhood_explore(Individual* ind, const double &history
 void LeaderTriumph::perturb(Individual *ind) {
     load_ind_to_working_state(ind);
 
-    for (int step = 0; step < max_chain_len; ++step) {
-        const int op = op_selector(random_engine);
-        bool has_moved = (this->*ops_no_cost[op])();
+    const int perturb_step_retries = 20;
+    int successful_steps = 0;
+
+    while (successful_steps < max_chain_len) {
+        bool has_moved = false;
+        int search_depth = 0;
+
+        while (!has_moved && search_depth < perturb_step_retries) {
+            const int op = op_selector(random_engine);
+            has_moved = (this->*ops_no_cost[op])();
+            ++search_depth;
+        }
+
+        if (!has_moved) {
+            break;
+        }
+
+        ++successful_steps;
     }
 
     w_upper_cost = instance->calculate_total_dist_follower(w_routes, w_num_routes, w_num_nodes_per_route);
