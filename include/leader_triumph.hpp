@@ -31,6 +31,7 @@ private:
     static constexpr int kNumInterNeigh = 4;
     static constexpr int kNumInterEmptyNeigh = 1;
     static constexpr int kNumOps = kNumIntraNeigh + kNumInterNeigh + kNumInterEmptyNeigh;
+    static constexpr int kNumPerturbOps = 5;
     static inline constexpr std::array<const char*, kNumOps> kOpLabels = {
         "M1_relocate_intra",
         "M2_relocate_inter",
@@ -93,6 +94,8 @@ private:
     void export_working_state_to_ind(Individual* ind) const;
 
     std::array<OpFn, kNumOps> ops_no_cost{};
+    std::array<OpFn, kNumPerturbOps> perturb_ops_no_cost{};
+    std::uniform_int_distribution<int> perturb_op_selector; // [0, kNumPerturbOps-1]
 
     using IntraMemNoCostFn = bool (LeaderTriumph::*)(int* route, int length);
     using InterMemNoCostFn = bool (LeaderTriumph::*)(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2);

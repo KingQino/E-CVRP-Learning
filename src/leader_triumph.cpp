@@ -8,7 +8,8 @@
 
 LeaderTriumph::LeaderTriumph(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
-      op_selector(0, kNumOps - 1) {
+      op_selector(0, kNumOps - 1),
+      perturb_op_selector(0, kNumPerturbOps - 1) {
 
     this->max_attempts = preprocessor->params.max_attempts;
     this->max_chain_len = preprocessor->params.max_chain_length;
@@ -31,6 +32,14 @@ LeaderTriumph::LeaderTriumph(std::mt19937& engine, Case *instance, Preprocessor 
         &LeaderTriumph::op_swap_intra_no_cost,
         &LeaderTriumph::op_swap_inter_no_cost,
         &LeaderTriumph::op_2opt_intra_no_cost,
+        &LeaderTriumph::op_2opt_inter_h2h_no_cost,
+        &LeaderTriumph::op_2opt_inter_h2t_no_cost,
+        &LeaderTriumph::op_relocate_inter_empty_no_cost
+    };
+
+    perturb_ops_no_cost = {
+        &LeaderTriumph::op_relocate_inter_no_cost,
+        &LeaderTriumph::op_swap_inter_no_cost,
         &LeaderTriumph::op_2opt_inter_h2h_no_cost,
         &LeaderTriumph::op_2opt_inter_h2t_no_cost,
         &LeaderTriumph::op_relocate_inter_empty_no_cost
@@ -88,8 +97,8 @@ void LeaderTriumph::perturb(Individual *ind) {
         int search_depth = 0;
 
         while (!has_moved && search_depth < perturb_step_retries) {
-            const int op = op_selector(random_engine);
-            has_moved = (this->*ops_no_cost[op])();
+            const int op = perturb_op_selector(random_engine);
+            has_moved = (this->*perturb_ops_no_cost[op])();
             ++search_depth;
         }
 
