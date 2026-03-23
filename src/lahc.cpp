@@ -126,7 +126,7 @@ void Lahc::run_heuristic() {
         if (enable_logging) {
             if (should_trigger_perturb) {
                 leader->perturb(current);
-                leader->one_greedy_pass(current);
+                leader->light_repair(current);
                 // for (int i =0; i < history_length; i++) {
                 //     history_list[i] = current->upper_cost * history_noise(random_engine);
                 // }
@@ -142,7 +142,7 @@ void Lahc::run_heuristic() {
         } else {
             if (should_trigger_perturb) {
                 leader->perturb(current);
-                leader->one_greedy_pass(current);
+                leader->light_repair(current);
                 // for (int i =0; i < history_length; i++) {
                 //     history_list[i] = current->upper_cost * history_noise(random_engine);
                 // }

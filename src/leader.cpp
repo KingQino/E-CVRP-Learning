@@ -108,6 +108,27 @@ void Leader::one_greedy_pass(Individual *ind) {
     export_individual(ind);
 }
 
+void Leader::light_repair(Individual *ind) {
+    load_individual(ind);
+
+    std::uniform_int_distribution<int> intra_pick(0, kNumIntraGreedy - 1);
+    std::uniform_int_distribution<int> inter_pick(0, kNumInterGreedy - 1);
+    std::uniform_int_distribution<int> order_pick(0, 1);
+
+    const int intra_choice = intra_pick(random_engine);
+    const int inter_choice = inter_pick(random_engine);
+
+    if (order_pick(random_engine) == 0) {
+        perform_intra_move_greedy(intra_greedy_moves[intra_choice]);
+        perform_inter_move_greedy(inter_greedy_moves[inter_choice]);
+    } else {
+        perform_inter_move_greedy(inter_greedy_moves[inter_choice]);
+        perform_intra_move_greedy(intra_greedy_moves[intra_choice]);
+    }
+
+    export_individual(ind);
+}
+
 void Leader::prepare_greedy_moves() {
     intra_greedy_moves = {
         &Leader::move1_intra_impro,

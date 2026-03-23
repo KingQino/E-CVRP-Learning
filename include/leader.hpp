@@ -33,6 +33,7 @@ public:
     void greedy_descent(Individual* ind);
 
     void one_greedy_pass(Individual* ind);
+    void light_repair(Individual* ind);
 
     // Shared state (points to Individual buffers after load_individual)
     Case* instance = nullptr;
