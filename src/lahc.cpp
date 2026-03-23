@@ -127,9 +127,10 @@ void Lahc::run_heuristic() {
             if (should_trigger_perturb) {
                 leader->perturb(current);
                 leader->light_repair(current);
-                // for (int i =0; i < history_length; i++) {
-                //     history_list[i] = current->upper_cost * history_noise(random_engine);
-                // }
+                for (double& value : history_list) {
+                    value = current->upper_cost * history_noise(random_engine);
+                }
+                num_successful_moves_per_history = 0.;
                 has_moved = true;
                 triggered_perturb = true;
                 last_perturb_iter = iter;
@@ -143,9 +144,10 @@ void Lahc::run_heuristic() {
             if (should_trigger_perturb) {
                 leader->perturb(current);
                 leader->light_repair(current);
-                // for (int i =0; i < history_length; i++) {
-                //     history_list[i] = current->upper_cost * history_noise(random_engine);
-                // }
+                for (double& value : history_list) {
+                    value = current->upper_cost * history_noise(random_engine);
+                }
+                num_successful_moves_per_history = 0.;
                 has_moved = true;
                 triggered_perturb = true;
                 last_perturb_iter = iter;
