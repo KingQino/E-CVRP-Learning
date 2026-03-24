@@ -248,6 +248,7 @@ double Lahc::run() {
         flush_row_into_evol_log();
         close_log_for_evolution();  // Close log if logging is enabled
         save_log_for_solution();    // Save the log if logging is enabled
+        save_log_for_history_list();
         save_log_for_profile();     // Save lightweight timing profile
     }
 
@@ -317,6 +318,37 @@ void Lahc::save_log_for_solution() {
         log_solution << endl;
     }
     log_solution.close();
+}
+
+void Lahc::save_log_for_history_list() const {
+    const fs::path directory = fs::path(preprocessor->params.k_stats_path)
+    / this->name
+    / instance->instance_name_
+    / to_string(seed);
+
+    create_directories_if_not_exists(directory);
+
+    const string file_name = "history_list." + instance->instance_name_ + ".txt";
+    std::ofstream log_history(directory / file_name);
+    const Indicators indicators = calculate_statistical_indicators(history_list);
+
+    log_history << std::fixed << std::setprecision(3);
+    log_history << "Successful ratio moves: " << ratio_successful_moves << '\n';
+    log_history << "History Length: " << indicators.size << '\n';
+    log_history << "Min: " << indicators.min << '\n';
+    log_history << "Max: " << indicators.max << '\n';
+    log_history << "Mean: " << indicators.avg << '\n';
+    log_history << "Std Dev: " << indicators.std << '\n';
+    log_history << '\n';
+
+    for (std::size_t i = 0; i < history_list.size(); ++i) {
+        log_history << history_list[i];
+        if ((i + 1) % 10 == 0 || i + 1 == history_list.size()) {
+            log_history << '\n';
+        } else {
+            log_history << ' ';
+        }
+    }
 }
 
 void Lahc::save_log_for_profile() const {
