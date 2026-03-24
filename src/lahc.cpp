@@ -102,7 +102,7 @@ void Lahc::initialize_heuristic() {
 void Lahc::run_heuristic() {
     bool within_budget;
     const bool need_iteration_duration = (stop_criteria == 1) || enable_logging;
-    double max_history_cost;
+    // double max_history_cost;
 
     do {
 
@@ -112,7 +112,7 @@ void Lahc::run_heuristic() {
         const double history_cost = history_list[v];
 
         if (v == 0L) {
-            max_history_cost = *std::max_element(history_list.begin(), history_list.end());
+            // max_history_cost = *std::max_element(history_list.begin(), history_list.end());
 
             if (enable_logging) {
                 history_list_metrics = calculate_statistical_indicators(history_list);
@@ -129,11 +129,11 @@ void Lahc::run_heuristic() {
         bool has_moved;
         if (enable_logging) {
             const auto t0 = std::chrono::high_resolution_clock::now();
-            has_moved = leader->neighbourhood_explore(current, max_history_cost);
+            has_moved = leader->neighbourhood_explore(current, history_cost);
             prof_leader_neigh_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
             ++prof_leader_neigh_calls;
         } else {
-            has_moved = leader->neighbourhood_explore(current, max_history_cost);
+            has_moved = leader->neighbourhood_explore(current, history_cost);
         }
         if (has_moved) num_successful_moves_per_history++;
         double candidate_cost = current->upper_cost;
@@ -142,7 +142,12 @@ void Lahc::run_heuristic() {
         // idle judgement and counting
         idle_iter = candidate_cost >= current_cost ? idle_iter + 1 : 0;
         // update the history list
-        history_list[v] = std::min(candidate_cost, history_cost);
+        // history_list[v] = std::min(candidate_cost, history_cost);
+        if (candidate_cost > history_list[v]) {
+            history_list[v] = candidate_cost;
+        } else if (candidate_cost < history_list[v] && candidate_cost < current_cost) {
+            history_list[v] = candidate_cost;
+        }
 
         iter++;
         iter_global++;
