@@ -59,6 +59,7 @@ public:
     void flush_row_into_evol_log() override;
     void save_log_for_solution() override;
     void save_log_for_profile() const;
+    void save_log_for_history_list() const;
 
 };
 
