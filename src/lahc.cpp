@@ -125,9 +125,9 @@ void Lahc::run_heuristic() {
             if (should_trigger_perturb) {
                 leader->perturb(current);
                 leader->light_repair(current);
-                for (double& value : history_list) {
-                    value = current->upper_cost * history_noise(random_engine);
-                }
+                // for (double& value : history_list) {
+                //     value = current->upper_cost * history_noise(random_engine);
+                // }
                 has_moved = true;
                 triggered_perturb = true;
                 should_trigger_perturb = false;
@@ -141,9 +141,9 @@ void Lahc::run_heuristic() {
             if (should_trigger_perturb) {
                 leader->perturb(current);
                 leader->light_repair(current);
-                for (double& value : history_list) {
-                    value = current->upper_cost * history_noise(random_engine);
-                }
+                // for (double& value : history_list) {
+                //     value = current->upper_cost * history_noise(random_engine);
+                // }
                 has_moved = true;
                 triggered_perturb = true;
                 should_trigger_perturb = false;
@@ -158,11 +158,17 @@ void Lahc::run_heuristic() {
         // idle judgement and counting
         if (triggered_perturb) {
             idle_iter = 0;
+            if (candidate_cost > history_list[v]) {
+                history_list[v] = candidate_cost;
+            } else if (candidate_cost < history_list[v] && candidate_cost < current_cost) {
+                history_list[v] = candidate_cost;
+            }
         } else {
             idle_iter = candidate_cost >= current_cost ? idle_iter + 1 : 0;
+            history_list[v] = std::min(candidate_cost, history_cost);
         }
         // update the history list
-        history_list[v] = std::min(candidate_cost, history_cost);
+        // history_list[v] = std::min(candidate_cost, history_cost);
 
         iter++;
         iter_global++;
