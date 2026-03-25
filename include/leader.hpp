@@ -65,7 +65,7 @@ protected:
     }
 
     [[nodiscard]] inline bool late_accept(double change) const noexcept {
-        return (upper_cost + change < history_cost) || (change < EPSILON);
+        return (upper_cost + change < history_cost) || (change < -EPSILON);
     }
 
     /* ============================ */

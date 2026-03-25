@@ -93,9 +93,7 @@ void Lahc::initialize_heuristic() {
 void Lahc::run_heuristic() {
     bool within_budget;
     const bool need_iteration_duration = (stop_criteria == 1) || enable_logging;
-    const long perturb_trigger = std::max(400L, 4L * static_cast<long>(instance->num_customer_));
-    const long perturb_cooldown = std::max(400L, static_cast<long>(instance->num_customer_));
-    long last_perturb_iter = -perturb_cooldown;
+    bool should_trigger_perturb = false;
 
     do {
 
@@ -111,15 +109,15 @@ void Lahc::run_heuristic() {
 
             ratio_successful_moves = num_successful_moves_per_history / static_cast<double>(history_length);
 
+            if (ratio_successful_moves < 0.01) {
+                should_trigger_perturb = true;
+            }
+
             if (enable_logging) {
                 flush_row_into_evol_log();
             }
             num_successful_moves_per_history = 0.;
         }
-
-        const bool should_trigger_perturb =
-            idle_iter >= perturb_trigger &&
-            (iter - last_perturb_iter) >= perturb_cooldown;
 
         bool has_moved;
         bool triggered_perturb = false;
@@ -130,10 +128,9 @@ void Lahc::run_heuristic() {
                 for (double& value : history_list) {
                     value = current->upper_cost * history_noise(random_engine);
                 }
-                num_successful_moves_per_history = 0.;
                 has_moved = true;
                 triggered_perturb = true;
-                last_perturb_iter = iter;
+                should_trigger_perturb = false;
             } else {
                 const auto t0 = std::chrono::high_resolution_clock::now();
                 has_moved = leader->neighbourhood_explore(current, history_cost);
@@ -147,10 +144,9 @@ void Lahc::run_heuristic() {
                 for (double& value : history_list) {
                     value = current->upper_cost * history_noise(random_engine);
                 }
-                num_successful_moves_per_history = 0.;
                 has_moved = true;
                 triggered_perturb = true;
-                last_perturb_iter = iter;
+                should_trigger_perturb = false;
             } else {
                 has_moved = leader->neighbourhood_explore(current, history_cost);
             }
@@ -248,7 +244,7 @@ double Lahc::run() {
         flush_row_into_evol_log();
         close_log_for_evolution();  // Close log if logging is enabled
         save_log_for_solution();    // Save the log if logging is enabled
-        save_log_for_history_list();
+        // save_log_for_history_list();
         save_log_for_profile();     // Save lightweight timing profile
     }
 
