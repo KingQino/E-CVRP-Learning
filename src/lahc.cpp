@@ -12,21 +12,21 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     iter = 0L;
     iter_global = 0L;
     idle_iter = 0L;
+    no_improve_windows = 0L;
     history_length = static_cast<long>(preprocessor->params.history_length);
     num_successful_moves_per_history = 0.;
     ratio_successful_moves = 1.0;
+    cv = 0.0;
+    std_ratio = 1.0;
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
     history_list = vector<double>(history_length);
     current = nullptr;
     global_best_upper_cost = std::numeric_limits<double>::max();
     global_best = make_unique<Individual>(instance, preprocessor);
+    history_std_baseline = 0.0;
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
-    no_improve_windows = 0L;
     is_global_best_improved_from_last_cycle = false;
-    std_ratio = 1.0;
-    history_std_baseline = 0.0;
-
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;
@@ -103,6 +103,7 @@ void Lahc::initialize_heuristic() {
     this->iter = 0L;
     this->idle_iter = 0L;
     this->ratio_successful_moves = 1.0; // the largest decimal value
+    this->cv = 0.0;
     this->std_ratio = 1.0;
     this->history_std_baseline = 0.0;
     this->num_successful_moves_per_history = static_cast<double>(history_length);
@@ -130,6 +131,9 @@ void Lahc::run_heuristic() {
                 if (iter == 0L) {
                     history_std_baseline = history_list_metrics.std;
                 }
+                cv = std::abs(history_list_metrics.avg) > EPSILON
+                    ? history_list_metrics.std / history_list_metrics.avg
+                    : 0.0;
                 std_ratio = history_std_baseline > EPSILON
                     ? history_list_metrics.std / history_std_baseline
                     : 1.0;
@@ -197,6 +201,7 @@ double Lahc::run() {
     restart_idx = 0;
     no_improve_windows = 0L;
     is_global_best_improved_from_last_cycle = false;
+    cv = 0.0;
     std_ratio = 1.0;
     history_std_baseline = 0.0;
     prof_leader_greedy_sec = 0.0;
@@ -273,7 +278,7 @@ void Lahc::open_log_for_evolution() {
 
     const string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
-    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_impro_win,std_ratio,evals,time\n";
+    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_impro_win,std_ratio,cv,evals,time\n";
 }
 
 void Lahc::close_log_for_evolution() {
@@ -303,6 +308,7 @@ void Lahc::flush_row_into_evol_log() {
                  << ratio_successful_moves << ","
                  << no_improve_windows << ","
                  << std_ratio << ","
+                 << cv << ","
                  << std::fixed << std::setprecision(2)
                  << instance->get_evals() << ","
                  << duration.count()

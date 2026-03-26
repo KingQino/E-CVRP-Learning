@@ -39,6 +39,7 @@ public:
 
     // calculated monitoring indicators
     long no_improve_windows;                    // Consecutive history windows without a global_best improvement
+    double cv;                                  // std / mean within the current history cycle
     double std_ratio;                           // std(t) / std(t_0) within the current restart
     double history_std_baseline;                // The std in the first history cycle of the current restart
     bool is_global_best_improved_from_last_cycle; // Whether global_best improved since the last logged history boundary
