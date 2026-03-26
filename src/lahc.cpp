@@ -12,6 +12,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     iter = 0L;
     iter_global = 0L;
     idle_iter = 0L;
+    no_improve_windows = 0L;
     history_length = static_cast<long>(preprocessor->params.history_length);
     num_successful_moves_per_history = 0.;
     ratio_successful_moves = 1.0;
@@ -22,6 +23,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     global_best = make_unique<Individual>(instance, preprocessor);
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
     restart_idx = 0;
+    is_global_best_improved_from_last_cycle = false;
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;
@@ -89,6 +91,8 @@ void Lahc::initialize_heuristic() {
 
     if (current->lower_cost < global_best->lower_cost) {
         *global_best = *current;
+        no_improve_windows = 0L;
+        is_global_best_improved_from_last_cycle = true;
     }
 
     this->global_best_upper_cost = std::min(global_best_upper_cost,current->upper_cost);
@@ -111,6 +115,10 @@ void Lahc::run_heuristic() {
         const double history_cost = history_list[v];
 
         if (v == 0L) {
+            if (iter > 0L && !is_global_best_improved_from_last_cycle) {
+                ++no_improve_windows;
+            }
+
             if (enable_logging) {
                 history_list_metrics = calculate_statistical_indicators(history_list);
             }
@@ -121,6 +129,7 @@ void Lahc::run_heuristic() {
                 flush_row_into_evol_log();
             }
             num_successful_moves_per_history = 0.;
+            is_global_best_improved_from_last_cycle = false;
         }
 
         bool has_moved;
@@ -158,6 +167,8 @@ void Lahc::run_heuristic() {
             }
             if (current->lower_cost < global_best->lower_cost) {
                 *global_best = *current;
+                no_improve_windows = 0L;
+                is_global_best_improved_from_last_cycle = true;
             }
         }
 
@@ -172,6 +183,8 @@ double Lahc::run() {
     duration = std::chrono::duration<double>::zero();
     iter_global = 0L;
     restart_idx = 0;
+    no_improve_windows = 0L;
+    is_global_best_improved_from_last_cycle = false;
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;
@@ -208,10 +221,18 @@ double Lahc::run() {
     if (preprocessor->params.enable_final_refinement) {
         if (enable_logging) {
             const auto t0 = std::chrono::high_resolution_clock::now();
+            const double prev_best_lower = global_best->lower_cost;
             follower->refine(global_best.get());
+            if (global_best->lower_cost < prev_best_lower) {
+                no_improve_windows = 0L;
+            }
             prof_follower_refine_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
         } else {
+            const double prev_best_lower = global_best->lower_cost;
             follower->refine(global_best.get());
+            if (global_best->lower_cost < prev_best_lower) {
+                no_improve_windows = 0L;
+            }
         }
     } else {
             follower->run_with_variables(global_best.get());
@@ -238,7 +259,7 @@ void Lahc::open_log_for_evolution() {
 
     const string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
-    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,evals,time\n";
+    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_improve_windows,evals,time\n";
 }
 
 void Lahc::close_log_for_evolution() {
@@ -266,6 +287,7 @@ void Lahc::flush_row_into_evol_log() {
                  << history_list_metrics.avg << ","
                  << history_list_metrics.std << ","
                  << ratio_successful_moves << ","
+                 << no_improve_windows << ","
                  << std::fixed << std::setprecision(2)
                  << instance->get_evals() << ","
                  << duration.count()

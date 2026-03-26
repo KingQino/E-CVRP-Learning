@@ -25,6 +25,7 @@ public:
     long iter;                                  // Iteration counter within one restart
     long iter_global;                           // Global iteration counter across all restarts
     long idle_iter;                             // Idle iteration counter
+    long no_improve_windows;                    // Consecutive history windows without a global_best improvement
     long history_length;                        // Parameter：LAHC history length Lh
     double num_successful_moves_per_history;    // the number of algorithm moves per history length iteration
     double ratio_successful_moves;              // the ratio of successful moves per history length iteration
@@ -32,10 +33,11 @@ public:
     vector<double> history_list;                // Lahc history list L, it holds the objetive values
     Indicators history_list_metrics;            // The statistical info of the history list
     Individual* current;                        // Current solution s
-    double global_best_upper_cost;                     // The best upper-level cost found so far
+    double global_best_upper_cost;              // The best upper-level cost found so far
     std::unique_ptr<Individual> global_best;    // Global best solution found so far
     std::uniform_real_distribution<> history_noise; // history list initialisation noise
     int restart_idx;                            // Current restart index (1-based for logging)
+    bool is_global_best_improved_from_last_cycle; // Whether global_best improved since the last logged history boundary
 
     // Lightweight timing instrumentation (active when logging is enabled)
     double prof_leader_greedy_sec;
