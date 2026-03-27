@@ -41,6 +41,7 @@ public:
     long no_improve_windows;                    // Consecutive history windows without a global_best improvement
     double cv;                                  // std / mean within the current history cycle
     double drift;                               // mean/std drift relative to the previous cycle
+    double score;                               // composite score derived from the monitoring indicators
     double std_ratio;                           // std(t) / std(t_0) within the current restart
     double history_std_baseline;                // The std in the first history cycle of the current restart
     double prev_history_mean;                   // The mean in the previous logged history cycle

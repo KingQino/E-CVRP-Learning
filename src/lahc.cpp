@@ -4,6 +4,15 @@
 
 #include "lahc.hpp"
 
+namespace {
+constexpr double kScoreW1 = 0.30;
+constexpr double kScoreW2 = 0.30;
+constexpr double kScoreW3 = 0.20;
+constexpr double kScoreW4 = 0.20;
+constexpr double kScoreIdleCap = 20.0;
+constexpr double kScoreDriftCap = 0.01;
+}
+
 Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
 : HeuristicInterface("LAHC", seed, instance, preprocessor) {
     enable_logging = preprocessor->params.enable_logging;
@@ -18,6 +27,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     ratio_successful_moves = 1.0;
     cv = 0.0;
     drift = 0.0;
+    score = 0.0;
     std_ratio = 1.0;
     low_opt_trigger_margin = preprocessor->params.low_opt_trigger_margin;
     history_list = vector<double>(history_length);
@@ -108,6 +118,7 @@ void Lahc::initialize_heuristic() {
     this->ratio_successful_moves = 1.0; // the largest decimal value
     this->cv = 0.0;
     this->drift = 0.0;
+    this->score = 0.0;
     this->std_ratio = 1.0;
     this->history_std_baseline = 0.0;
     this->prev_history_mean = 0.0;
@@ -157,6 +168,14 @@ void Lahc::run_heuristic() {
             }
 
             ratio_successful_moves = num_successful_moves_per_history / static_cast<double>(history_length);
+            if (enable_logging && iter > 0L) {
+                const double idle_component = std::min(static_cast<double>(no_improve_windows) / kScoreIdleCap, 1.0);
+                const double drift_component = std::min(drift / kScoreDriftCap, 1.0);
+                score = kScoreW1 * idle_component
+                      + kScoreW2 * (1.0 - ratio_successful_moves)
+                      + kScoreW3 * (1.0 - std_ratio)
+                      + kScoreW4 * (1.0 - drift_component);
+            }
 
             if (enable_logging) {
                 flush_row_into_evol_log();
@@ -220,6 +239,7 @@ double Lahc::run() {
     is_global_best_improved_from_last_cycle = false;
     cv = 0.0;
     drift = 0.0;
+    score = 0.0;
     std_ratio = 1.0;
     history_std_baseline = 0.0;
     prev_history_mean = 0.0;
@@ -298,7 +318,7 @@ void Lahc::open_log_for_evolution() {
 
     const string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
-    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_impro_win,std_ratio,cv,drift,evals,time\n";
+    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_impro_win,std_ratio,cv,drift,score,evals,time\n";
 }
 
 void Lahc::close_log_for_evolution() {
@@ -330,6 +350,7 @@ void Lahc::flush_row_into_evol_log() {
                  << std_ratio << ","
                  << cv << ","
                  << drift << ","
+                 << score << ","
                  << std::fixed << std::setprecision(2)
                  << instance->get_evals() << ","
                  << duration.count()
