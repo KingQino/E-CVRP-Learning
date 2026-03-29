@@ -5,10 +5,10 @@
 #include "lahc.hpp"
 
 namespace {
-constexpr double kScoreW1 = 0.30;
+constexpr double kScoreW1 = 0.20;
 constexpr double kScoreW2 = 0.30;
-constexpr double kScoreW3 = 0.20;
-constexpr double kScoreW4 = 0.20;
+constexpr double kScoreW3 = 0.25;
+constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 }
@@ -21,7 +21,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     iter = 0L;
     iter_global = 0L;
     idle_iter = 0L;
-    no_improve_windows = 0L;
+    no_full_impro_win_restart = 0L;
     history_length = static_cast<long>(preprocessor->params.history_length);
     num_successful_moves_per_history = 0.;
     ratio_successful_moves = 1.0;
@@ -77,6 +77,7 @@ Lahc::~Lahc() {
 void Lahc::initialize_heuristic() {
     delete current;
     ++restart_idx;
+    no_full_impro_win_restart = 0L;
     // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
     vector<vector<int>> routes = initializer->routes_constructor_with_split();
     current = new Individual(instance, preprocessor, routes,instance->compute_total_distance(routes),
@@ -107,7 +108,7 @@ void Lahc::initialize_heuristic() {
 
     if (current->lower_cost < global_best->lower_cost) {
         *global_best = *current;
-        no_improve_windows = 0L;
+        no_full_impro_win_restart = 0L;
         is_global_best_improved_from_last_cycle = true;
     }
 
@@ -139,7 +140,7 @@ void Lahc::run_heuristic() {
 
         if (v == 0L) {
             if (iter > 0L && !is_global_best_improved_from_last_cycle) {
-                ++no_improve_windows;
+                ++no_full_impro_win_restart;
             }
 
             if (enable_logging) {
@@ -169,10 +170,10 @@ void Lahc::run_heuristic() {
 
             ratio_successful_moves = num_successful_moves_per_history / static_cast<double>(history_length);
             if (enable_logging && iter > 0L) {
-                const double idle_component = std::min(static_cast<double>(no_improve_windows) / kScoreIdleCap, 1.0);
+                const double idle_component = std::min(static_cast<double>(no_full_impro_win_restart) / kScoreIdleCap, 1.0);
                 const double drift_component = std::min(drift / kScoreDriftCap, 1.0);
                 score = kScoreW1 * idle_component
-                      + kScoreW2 * (1.0 - ratio_successful_moves)
+                      + kScoreW2 * (1.0 - std::sqrt(ratio_successful_moves))
                       + kScoreW3 * (1.0 - std_ratio)
                       + kScoreW4 * (1.0 - drift_component);
             }
@@ -219,7 +220,7 @@ void Lahc::run_heuristic() {
             }
             if (current->lower_cost < global_best->lower_cost) {
                 *global_best = *current;
-                no_improve_windows = 0L;
+                no_full_impro_win_restart = 0L;
                 is_global_best_improved_from_last_cycle = true;
             }
         }
@@ -235,7 +236,7 @@ double Lahc::run() {
     duration = std::chrono::duration<double>::zero();
     iter_global = 0L;
     restart_idx = 0;
-    no_improve_windows = 0L;
+    no_full_impro_win_restart = 0L;
     is_global_best_improved_from_last_cycle = false;
     cv = 0.0;
     drift = 0.0;
@@ -283,14 +284,14 @@ double Lahc::run() {
             const double prev_best_lower = global_best->lower_cost;
             follower->refine(global_best.get());
             if (global_best->lower_cost < prev_best_lower) {
-                no_improve_windows = 0L;
+                no_full_impro_win_restart = 0L;
             }
             prof_follower_refine_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
         } else {
             const double prev_best_lower = global_best->lower_cost;
             follower->refine(global_best.get());
             if (global_best->lower_cost < prev_best_lower) {
-                no_improve_windows = 0L;
+                no_full_impro_win_restart = 0L;
             }
         }
     } else {
@@ -318,7 +319,7 @@ void Lahc::open_log_for_evolution() {
 
     const string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
-    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_impro_win,std_ratio,cv,drift,score,evals,time\n";
+    log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_full_impro_win_restart,std_ratio,cv,drift,score,evals,time\n";
 }
 
 void Lahc::close_log_for_evolution() {
@@ -346,7 +347,7 @@ void Lahc::flush_row_into_evol_log() {
                  << history_list_metrics.avg << ","
                  << history_list_metrics.std << ","
                  << ratio_successful_moves << ","
-                 << no_improve_windows << ","
+                 << no_full_impro_win_restart << ","
                  << std_ratio << ","
                  << cv << ","
                  << drift << ","

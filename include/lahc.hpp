@@ -38,7 +38,7 @@ public:
     int restart_idx;                            // Current restart index (1-based for logging)
 
     // calculated monitoring indicators
-    long no_improve_windows;                    // Consecutive history windows without a global_best improvement
+    long no_full_impro_win_restart;             // Consecutive history windows without a global_best improvement in the current restart
     double cv;                                  // std / mean within the current history cycle
     double drift;                               // mean/std drift relative to the previous cycle
     double score;                               // composite score derived from the monitoring indicators
