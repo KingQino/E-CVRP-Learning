@@ -39,6 +39,7 @@ public:
 
     // calculated monitoring indicators
     long no_full_impro_win_restart;             // Consecutive history windows without a global_best improvement in the current restart
+    long no_upper_impro_win_restart;            // Consecutive history windows without a restart-best upper-cost improvement
     double cv;                                  // std / mean within the current history cycle
     double drift;                               // mean/std drift relative to the previous cycle
     double score;                               // composite score derived from the monitoring indicators
@@ -47,6 +48,8 @@ public:
     double prev_history_mean;                   // The mean in the previous logged history cycle
     double prev_history_std;                    // The std in the previous logged history cycle
     bool is_global_best_improved_from_last_cycle; // Whether global_best improved since the last logged history boundary
+    bool is_upper_best_improved_from_last_cycle; // Whether the restart-best upper cost improved since the last logged history boundary
+    double restart_best_upper_cost;             // The best upper-level cost found within the current restart
 
 
     // Lightweight timing instrumentation (active when logging is enabled)
