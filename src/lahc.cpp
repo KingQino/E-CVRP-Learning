@@ -4,6 +4,9 @@
 
 #include "lahc.hpp"
 
+#include <algorithm>
+#include <numeric>
+
 namespace {
 constexpr double kScoreW1 = 0.20;
 constexpr double kScoreW2 = 0.30;
@@ -11,6 +14,8 @@ constexpr double kScoreW3 = 0.25;
 constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
+constexpr double kLightHistoryResetFraction = 0.15;
+constexpr double kModerateHistoryResetFraction = 0.45;
 }
 
 Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
@@ -39,6 +44,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prev_history_mean = 0.0;
     prev_history_std = 0.0;
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
+    perturb_history_noise = uniform_real_distribution<>(1.0, 1.05);
     restart_idx = 0;
     is_global_best_improved_from_last_cycle = false;
     is_upper_best_improved_from_last_cycle = false;
@@ -51,23 +57,25 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prof_follower_run_calls = 0L;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
-    switch (preprocessor->params.neigh) {
-        case 0:
-            leader = new LeaderSingle(random_engine, instance, preprocessor);
-            break;
-        case 1:
-            leader = new LeaderSequential(random_engine, instance, preprocessor);
-            break;
-        case 2:
-            leader = new LeaderMigrating(random_engine, instance, preprocessor);
-            break;
-        default:
-            std::cerr << "[WARN] Invalid -neigh value: " << preprocessor->params.neigh
-                      << ", fallback to LeaderSingle (0)." << std::endl;
-            leader = new LeaderSingle(random_engine, instance, preprocessor);
-            break;
-    }
+    leader = new LeaderMigrating(random_engine, instance, preprocessor);
     follower = new Follower(instance, preprocessor);
+
+    // switch (preprocessor->params.neigh) {
+    //     case 0:
+    //         leader = new LeaderSingle(random_engine, instance, preprocessor);
+    //         break;
+    //     case 1:
+    //         leader = new LeaderSequential(random_engine, instance, preprocessor);
+    //         break;
+    //     case 2:
+    //         leader = new LeaderMigrating(random_engine, instance, preprocessor);
+    //         break;
+    //     default:
+    //         std::cerr << "[WARN] Invalid -neigh value: " << preprocessor->params.neigh
+    //                   << ", fallback to LeaderSingle (0)." << std::endl;
+    //         leader = new LeaderSingle(random_engine, instance, preprocessor);
+    //         break;
+    // }
 }
 
 Lahc::~Lahc() {
@@ -144,8 +152,11 @@ void Lahc::run_heuristic() {
         const double current_cost = current->upper_cost;
 
         const auto v = iter % history_length;
-        const double history_cost = history_list[v];
+        double history_cost = history_list[v];
 
+        // When v == 0, it means we have completed a full cycle of history length iterations,
+        // and it's time to evaluate the monitoring indicators and consider potential perturbations or restarts
+        // based on the observed search behaviour.
         if (v == 0L) {
             if (iter > 0L && !is_global_best_improved_from_last_cycle) {
                 ++no_full_impro_win_restart;
@@ -154,30 +165,28 @@ void Lahc::run_heuristic() {
                 ++no_upper_impro_win_restart;
             }
 
-            if (enable_logging) {
-                history_list_metrics = calculate_statistical_indicators(history_list);
+            history_list_metrics = calculate_statistical_indicators(history_list);
 
-                if (iter == 0L) {
-                    history_std_baseline = history_list_metrics.std;
-                    drift = 0.0;
-                } else {
-                    const double mean_drift = std::abs(prev_history_mean) > EPSILON
-                        ? std::abs(history_list_metrics.avg - prev_history_mean) / std::abs(prev_history_mean)
-                        : 0.0;
-                    const double std_drift = history_std_baseline > EPSILON
-                        ? std::abs(history_list_metrics.std - prev_history_std) / history_std_baseline
-                        : 0.0;
-                    drift = mean_drift + std_drift;
-                }
-                cv = std::abs(history_list_metrics.avg) > EPSILON
-                    ? history_list_metrics.std / history_list_metrics.avg
+            if (iter == 0L) {
+                history_std_baseline = history_list_metrics.std;
+                drift = 0.0;
+            } else {
+                const double mean_drift = std::abs(prev_history_mean) > EPSILON
+                    ? std::abs(history_list_metrics.avg - prev_history_mean) / std::abs(prev_history_mean)
                     : 0.0;
-                std_ratio = history_std_baseline > EPSILON
-                    ? history_list_metrics.std / history_std_baseline
-                    : 1.0;
-                prev_history_mean = history_list_metrics.avg;
-                prev_history_std = history_list_metrics.std;
+                const double std_drift = history_std_baseline > EPSILON
+                    ? std::abs(history_list_metrics.std - prev_history_std) / history_std_baseline
+                    : 0.0;
+                drift = mean_drift + std_drift;
             }
+            cv = std::abs(history_list_metrics.avg) > EPSILON
+                ? history_list_metrics.std / history_list_metrics.avg
+                : 0.0;
+            std_ratio = history_std_baseline > EPSILON
+                ? history_list_metrics.std / history_std_baseline
+                : 1.0;
+            prev_history_mean = history_list_metrics.avg;
+            prev_history_std = history_list_metrics.std;
 
             ratio_successful_moves = num_successful_moves_per_history / static_cast<double>(history_length);
             if (enable_logging && iter > 0L) {
@@ -188,6 +197,35 @@ void Lahc::run_heuristic() {
                       + kScoreW3 * (1.0 - std_ratio)
                       + kScoreW4 * (1.0 - drift_component);
             }
+
+            // Level 1: Shrink to a local basin
+            // The search is still active, but the explored region is shrinking and no meaningful progress is observed.
+            // if (no_full_impro_win_restart >= 3L && ratio_successful_moves <= 0.25 &&
+            //     std_ratio <= 0.5 && drift > 1e-3) {
+            //     // cout << ">>> Light Perturbation <<< " << endl;
+            //     leader->light_perturb(current);
+            //     leader->light_repair(current);
+            //     reset_history_list_fraction(kLightHistoryResetFraction);
+            //     history_cost = history_list[v];
+            // }
+
+            // Level 2: trapped in a narrow basin
+            // The search is trapped in a narrow basin and has very limited ability to escape through normal local moves.
+            // if (no_full_impro_win_restart >= 5L && ratio_successful_moves <= 0.10 &&
+            //     std_ratio <= 0.25 && drift <= 1e-3) {
+            //     // cout << ">>> Moderate Perturbation <<< " << endl;
+            //     leader->moderate_perturb(current);
+            //     leader->moderate_repair(current);
+            //     reset_history_list_fraction(kModerateHistoryResetFraction);
+            //     history_cost = history_list[v];
+            // }
+
+            // Level 3: Search freeze
+            // The search has effectively frozen, with almost no accepted moves and negligible change in the history list.
+            // if (ratio_successful_moves <= 0.001 && drift <= 1e-3) {
+            //     // cout << ">>> Restarting <<< " << endl;
+            //     break;
+            // }
 
             if (enable_logging) {
                 flush_row_into_evol_log();
@@ -245,6 +283,24 @@ void Lahc::run_heuristic() {
         within_budget = stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
     } while ((iter < 100'000L || idle_iter < iter / 50) && within_budget);
 
+}
+
+void Lahc::reset_history_list_fraction(const double fraction) {
+    if (history_length <= 0L || fraction <= 0.0) return;
+
+    const long num_to_reset = std::clamp(
+        static_cast<long>(std::ceil(fraction * static_cast<double>(history_length))),
+        1L,
+        history_length
+    );
+
+    std::vector<long> indices(static_cast<size_t>(history_length));
+    std::iota(indices.begin(), indices.end(), 0L);
+    std::shuffle(indices.begin(), indices.end(), random_engine);
+
+    for (long i = 0; i < num_to_reset; ++i) {
+        history_list[indices[static_cast<size_t>(i)]] = current->upper_cost * perturb_history_noise(random_engine);
+    }
 }
 
 double Lahc::run() {
@@ -468,15 +524,16 @@ void Lahc::save_log_for_history_list() const {
 
     const string file_name = "history_list." + instance->instance_name_ + ".txt";
     std::ofstream log_history(directory / file_name);
-    const Indicators indicators = calculate_statistical_indicators(history_list);
+    const auto [min, max, avg, std, size] =
+        calculate_statistical_indicators(history_list);
 
     log_history << std::fixed << std::setprecision(3);
     log_history << "Successful ratio moves: " << ratio_successful_moves << '\n';
-    log_history << "History Length: " << indicators.size << '\n';
-    log_history << "Min: " << indicators.min << '\n';
-    log_history << "Max: " << indicators.max << '\n';
-    log_history << "Mean: " << indicators.avg << '\n';
-    log_history << "Std Dev: " << indicators.std << '\n';
+    log_history << "History Length: " << size << '\n';
+    log_history << "Min: " << min << '\n';
+    log_history << "Max: " << max << '\n';
+    log_history << "Mean: " << avg << '\n';
+    log_history << "Std Dev: " << std << '\n';
     log_history << '\n';
 
     for (std::size_t i = 0; i < history_list.size(); ++i) {

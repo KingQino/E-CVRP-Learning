@@ -35,6 +35,7 @@ public:
     double global_best_upper_cost;              // The best upper-level cost found so far
     std::unique_ptr<Individual> global_best;    // Global best solution found so far
     std::uniform_real_distribution<> history_noise; // history list initialisation noise
+    std::uniform_real_distribution<> perturb_history_noise;
     int restart_idx;                            // Current restart index (1-based for logging)
 
     // calculated monitoring indicators
@@ -61,7 +62,7 @@ public:
     long prof_follower_run_calls;
 
     Initializer* initializer;
-    Leader* leader;
+    LeaderMigrating* leader;
     Follower* follower;
 
     Lahc(int seed, Case *instance, Preprocessor* preprocessor);
@@ -75,6 +76,7 @@ public:
     void save_log_for_solution() override;
     void save_log_for_profile() const;
     void save_log_for_history_list() const;
+    void reset_history_list_fraction(double fraction);
 
 };
 
