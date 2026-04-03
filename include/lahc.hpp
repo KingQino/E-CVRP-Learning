@@ -61,6 +61,17 @@ public:
     long prof_leader_neigh_calls;
     long prof_follower_run_calls;
 
+    std::ofstream log_events;
+    std::ostringstream oss_row_events;
+
+    long light_trigger_count;
+    long light_total_changed_routes;
+    long light_total_target_changed_routes;
+    long light_total_attempts;
+    double light_total_upper_jump;
+    double light_total_repair_gain;
+    double light_total_refresh_fraction;
+
     Initializer* initializer;
     LeaderMigrating* leader;
     Follower* follower;
@@ -73,6 +84,22 @@ public:
     void open_log_for_evolution() override;
     void close_log_for_evolution() override;
     void flush_row_into_evol_log() override;
+    void open_log_for_events();
+    void close_log_for_events();
+    void flush_row_into_events_log(const char* level,
+                                   double pre_upper,
+                                   double post_perturb_upper,
+                                   double post_repair_upper,
+                                   int changed_routes,
+                                   int target_changed_routes,
+                                   int attempts_used,
+                                   double history_refresh_fraction,
+                                   double refresh_center_upper,
+                                   double event_time_sec);
+    void record_light_diversification_event(double pre_upper,
+                                            double post_perturb_upper,
+                                            double post_repair_upper,
+                                            double history_refresh_fraction);
     void save_log_for_solution() override;
     void save_log_for_profile() const;
     void save_log_for_history_list() const;

@@ -1058,6 +1058,9 @@ void LeaderMigrating::light_perturb(Individual *ind) {
         2,
         std::max(1, static_cast<int>(std::ceil(0.15 * static_cast<double>(num_routes))))
     );
+    last_light_target_changed_routes = target_changed_routes;
+    last_light_changed_routes = 0;
+    last_light_attempt_count = 0;
 
     light_perturb_changed_routes = 0;
     constexpr int max_attempt_count = 100;
@@ -1076,6 +1079,8 @@ void LeaderMigrating::light_perturb(Individual *ind) {
 
         light_perturb_changed_routes += (op == 1 || op == 3) ? 2 : 1;
     }
+    last_light_changed_routes = light_perturb_changed_routes;
+    last_light_attempt_count = attempt_count;
 
     export_individual(ind);
 }

@@ -55,6 +55,13 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prof_follower_refine_sec = 0.0;
     prof_leader_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
+    light_trigger_count = 0L;
+    light_total_changed_routes = 0L;
+    light_total_target_changed_routes = 0L;
+    light_total_attempts = 0L;
+    light_total_upper_jump = 0.0;
+    light_total_repair_gain = 0.0;
+    light_total_refresh_fraction = 0.0;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     leader = new LeaderMigrating(random_engine, instance, preprocessor);
@@ -202,11 +209,22 @@ void Lahc::run_heuristic() {
             // The search is still active, but the explored region is shrinking and no meaningful progress is observed.
             if (no_full_impro_win_restart >= 3L && ratio_successful_moves <= 0.25 &&
                 std_ratio <= 0.5 && drift > 1e-3) {
+                const double pre_div_upper = current->upper_cost;
                 leader->light_perturb(current);
+                const double post_perturb_upper = current->upper_cost;
+
                 leader->light_repair(current);
+                const double post_repair_upper = current->upper_cost;
+
                 reset_history_list_fraction(kLightHistoryResetFraction);
                 history_cost = history_list[v];
                 current_cost = current->upper_cost;
+                record_light_diversification_event(
+                    pre_div_upper,
+                    post_perturb_upper,
+                    post_repair_upper,
+                    kLightHistoryResetFraction
+                );
             }
 
             // Level 2: trapped in a narrow basin
@@ -327,9 +345,17 @@ double Lahc::run() {
     prof_follower_refine_sec = 0.0;
     prof_leader_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
+    light_trigger_count = 0L;
+    light_total_changed_routes = 0L;
+    light_total_target_changed_routes = 0L;
+    light_total_attempts = 0L;
+    light_total_upper_jump = 0.0;
+    light_total_repair_gain = 0.0;
+    light_total_refresh_fraction = 0.0;
 
     if (enable_logging) {
-        open_log_for_evolution();  // Open log if logging is enabled
+        open_log_for_evolution();
+        open_log_for_events();
     }
 
 
@@ -376,9 +402,10 @@ double Lahc::run() {
 
     if (enable_logging) {
         flush_row_into_evol_log();
-        close_log_for_evolution();  // Close log if logging is enabled
-        save_log_for_solution();    // Save the log if logging is enabled
-        save_log_for_profile();     // Save lightweight timing profile
+        close_log_for_evolution();
+        close_log_for_events();
+        save_log_for_solution();
+        save_log_for_profile();
         // save_log_for_history_list();
     }
 
@@ -400,6 +427,7 @@ void Lahc::open_log_for_evolution() {
 
 void Lahc::close_log_for_evolution() {
     log_evolution << oss_row_evol.str();
+    oss_row_evol.str("");
     oss_row_evol.clear();
     log_evolution.close();
 }
@@ -434,6 +462,92 @@ void Lahc::flush_row_into_evol_log() {
                  << instance->get_evals() << ","
                  << duration.count()
                  << "\n";
+}
+
+void Lahc::open_log_for_events() {
+    const fs::path directory = fs::path(preprocessor->params.k_stats_path)
+    / this->name
+    / instance->instance_name_
+    / to_string(seed);
+
+    create_directories_if_not_exists(directory);
+
+    const string file_name = "events." + instance->instance_name_ + ".csv";
+    log_events.open(directory / file_name);
+    log_events << "restart,iter_global,level,no_full_impro_win_restart,no_upper_impro_win_restart,ratio_moves,std_ratio,drift,score,pre_upper,post_perturb_upper,post_repair_upper,changed_routes,target_changed_routes,attempts_used,history_refresh_fraction,refresh_center_upper,evals,time\n";
+}
+
+void Lahc::close_log_for_events() {
+    if (!log_events.is_open()) return;
+
+    log_events << oss_row_events.str();
+    oss_row_events.str("");
+    oss_row_events.clear();
+    log_events.close();
+}
+
+void Lahc::flush_row_into_events_log(const char* level,
+                                     const double pre_upper,
+                                     const double post_perturb_upper,
+                                     const double post_repair_upper,
+                                     const int changed_routes,
+                                     const int target_changed_routes,
+                                     const int attempts_used,
+                                     const double history_refresh_fraction,
+                                     const double refresh_center_upper,
+                                     const double event_time_sec) {
+    oss_row_events << restart_idx << ","
+                   << iter_global << ","
+                   << level << ","
+                   << no_full_impro_win_restart << ","
+                   << no_upper_impro_win_restart << ","
+                   << std::fixed << std::setprecision(6)
+                   << ratio_successful_moves << ","
+                   << std_ratio << ","
+                   << drift << ","
+                   << score << ","
+                   << pre_upper << ","
+                   << post_perturb_upper << ","
+                   << post_repair_upper << ","
+                   << changed_routes << ","
+                   << target_changed_routes << ","
+                   << attempts_used << ","
+                   << history_refresh_fraction << ","
+                   << refresh_center_upper << ","
+                   << std::fixed << std::setprecision(2)
+                   << instance->get_evals() << ","
+                   << event_time_sec
+                   << "\n";
+}
+
+void Lahc::record_light_diversification_event(const double pre_upper,
+                                              const double post_perturb_upper,
+                                              const double post_repair_upper,
+                                              const double history_refresh_fraction) {
+    ++light_trigger_count;
+    light_total_changed_routes += leader->last_light_changed_routes;
+    light_total_target_changed_routes += leader->last_light_target_changed_routes;
+    light_total_attempts += leader->last_light_attempt_count;
+    light_total_upper_jump += (post_perturb_upper - pre_upper);
+    light_total_repair_gain += (post_perturb_upper - post_repair_upper);
+    light_total_refresh_fraction += history_refresh_fraction;
+
+    if (!enable_logging || !log_events.is_open()) return;
+
+    const double event_time_sec =
+        std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - start).count();
+    flush_row_into_events_log(
+        "light",
+        pre_upper,
+        post_perturb_upper,
+        post_repair_upper,
+        leader->last_light_changed_routes,
+        leader->last_light_target_changed_routes,
+        leader->last_light_attempt_count,
+        history_refresh_fraction,
+        post_repair_upper,
+        event_time_sec
+    );
 }
 
 void Lahc::save_log_for_solution() {
@@ -510,6 +624,45 @@ void Lahc::save_log_for_profile() const {
     } else if (const auto* sequential = dynamic_cast<const LeaderSequential*>(leader)) {
         sequential->write_operator_profile(log_profile);
     }
+
+    const double avg_light_changed_routes = light_trigger_count > 0L
+        ? static_cast<double>(light_total_changed_routes) / static_cast<double>(light_trigger_count)
+        : 0.0;
+    const double avg_light_target_routes = light_trigger_count > 0L
+        ? static_cast<double>(light_total_target_changed_routes) / static_cast<double>(light_trigger_count)
+        : 0.0;
+    const double avg_light_attempts = light_trigger_count > 0L
+        ? static_cast<double>(light_total_attempts) / static_cast<double>(light_trigger_count)
+        : 0.0;
+    const double avg_light_upper_jump = light_trigger_count > 0L
+        ? light_total_upper_jump / static_cast<double>(light_trigger_count)
+        : 0.0;
+    const double avg_light_repair_gain = light_trigger_count > 0L
+        ? light_total_repair_gain / static_cast<double>(light_trigger_count)
+        : 0.0;
+    const double avg_light_refresh_fraction = light_trigger_count > 0L
+        ? light_total_refresh_fraction / static_cast<double>(light_trigger_count)
+        : 0.0;
+
+    auto write_summary_row = [&](const char* label, const double value) {
+        log_profile << std::left << std::setw(28) << label
+                    << std::right << std::setw(18)
+                    << std::fixed << std::setprecision(6) << value
+                    << "\n";
+    };
+
+    log_profile << "\nlahc_diversification_summary\n";
+    log_profile << std::left << std::setw(28) << "metric"
+                << std::right << std::setw(18) << "value"
+                << "\n";
+    log_profile << std::string(46, '-') << "\n";
+    write_summary_row("light_trigger_count", static_cast<double>(light_trigger_count));
+    write_summary_row("light_avg_changed_routes", avg_light_changed_routes);
+    write_summary_row("light_avg_target_routes", avg_light_target_routes);
+    write_summary_row("light_avg_attempts", avg_light_attempts);
+    write_summary_row("light_avg_upper_jump", avg_light_upper_jump);
+    write_summary_row("light_avg_repair_gain", avg_light_repair_gain);
+    write_summary_row("light_avg_refresh_frac", avg_light_refresh_fraction);
 
     log_profile.close();
 }

@@ -22,6 +22,9 @@ public:
 
     int max_attempts = 0;
     int max_chain_len = 1024;
+    int last_light_target_changed_routes = 0;
+    int last_light_changed_routes = 0;
+    int last_light_attempt_count = 0;
 
 protected:
     /* ==================================================================================== */
