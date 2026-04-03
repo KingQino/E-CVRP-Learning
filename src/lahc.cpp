@@ -149,7 +149,7 @@ void Lahc::run_heuristic() {
 
     do {
 
-        const double current_cost = current->upper_cost;
+        double current_cost = current->upper_cost;
 
         const auto v = iter % history_length;
         double history_cost = history_list[v];
@@ -198,16 +198,16 @@ void Lahc::run_heuristic() {
                       + kScoreW4 * (1.0 - drift_component);
             }
 
-            // Level 1: Shrink to a local basin
+            // Level 1: Shrink to a local basin.
             // The search is still active, but the explored region is shrinking and no meaningful progress is observed.
-            // if (no_full_impro_win_restart >= 3L && ratio_successful_moves <= 0.25 &&
-            //     std_ratio <= 0.5 && drift > 1e-3) {
-            //     // cout << ">>> Light Perturbation <<< " << endl;
-            //     leader->light_perturb(current);
-            //     leader->light_repair(current);
-            //     reset_history_list_fraction(kLightHistoryResetFraction);
-            //     history_cost = history_list[v];
-            // }
+            if (no_full_impro_win_restart >= 3L && ratio_successful_moves <= 0.25 &&
+                std_ratio <= 0.5 && drift > 1e-3) {
+                leader->light_perturb(current);
+                leader->light_repair(current);
+                reset_history_list_fraction(kLightHistoryResetFraction);
+                history_cost = history_list[v];
+                current_cost = current->upper_cost;
+            }
 
             // Level 2: trapped in a narrow basin
             // The search is trapped in a narrow basin and has very limited ability to escape through normal local moves.
