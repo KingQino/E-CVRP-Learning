@@ -14,6 +14,10 @@ constexpr double kScoreW3 = 0.25;
 constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
+constexpr long kLightUpperIdleThreshold = 5L;
+constexpr double kLightRatioThreshold = 0.40;
+constexpr double kLightStdRatioThreshold = 0.50;
+constexpr double kLightDriftThreshold = 5e-4;
 constexpr double kLightHistoryResetFraction = 0.15;
 constexpr double kModerateHistoryResetFraction = 0.45;
 }
@@ -206,9 +210,12 @@ void Lahc::run_heuristic() {
             }
 
             // Level 1: Shrink to a local basin.
-            // The search is still active, but the explored region is shrinking and no meaningful progress is observed.
-            if (no_full_impro_win_restart >= 3L && ratio_successful_moves <= 0.25 &&
-                std_ratio <= 0.5 && drift > 1e-3) {
+            // The routing search has not improved for several windows, the explored region is shrinking,
+            // and local moves still happen often enough that light diversification can redirect the basin.
+            if (no_upper_impro_win_restart >= kLightUpperIdleThreshold &&
+                ratio_successful_moves <= kLightRatioThreshold &&
+                std_ratio <= kLightStdRatioThreshold &&
+                drift > kLightDriftThreshold) {
                 const double pre_div_upper = current->upper_cost;
                 leader->light_perturb(current);
                 const double post_perturb_upper = current->upper_cost;
