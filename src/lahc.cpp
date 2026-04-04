@@ -501,7 +501,7 @@ void Lahc::flush_row_into_events_log(const char* level,
                    << level << ","
                    << no_full_impro_win_restart << ","
                    << no_upper_impro_win_restart << ","
-                   << std::fixed << std::setprecision(6)
+                   << std::fixed << std::setprecision(3)
                    << ratio_successful_moves << ","
                    << std_ratio << ","
                    << drift << ","
