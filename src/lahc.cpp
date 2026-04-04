@@ -474,7 +474,7 @@ void Lahc::open_log_for_events() {
 
     const string file_name = "events." + instance->instance_name_ + ".csv";
     log_events.open(directory / file_name);
-    log_events << "restart,iter_global,level,no_full_impro_win_restart,no_upper_impro_win_restart,ratio_moves,std_ratio,drift,score,pre_upper,post_perturb_upper,post_repair_upper,changed_routes,target_changed_routes,attempts_used,history_refresh_fraction,refresh_center_upper,evals,time\n";
+    log_events << "restart,iter_global,level,no_full_impro_win_restart,no_upper_impro_win_restart,ratio_moves,std_ratio,drift,score,pre_upper,post_perturb_upper,post_repair_upper,changed_routes,target_changed_routes,attempts_used,history_refresh_fraction,refresh_center_upper,post_refresh_history_min,post_refresh_history_max,post_refresh_history_std,evals,time\n";
 }
 
 void Lahc::close_log_for_events() {
@@ -495,6 +495,9 @@ void Lahc::flush_row_into_events_log(const char* level,
                                      const int attempts_used,
                                      const double history_refresh_fraction,
                                      const double refresh_center_upper,
+                                     const double post_refresh_history_min,
+                                     const double post_refresh_history_max,
+                                     const double post_refresh_history_std,
                                      const double event_time_sec) {
     oss_row_events << restart_idx << ","
                    << iter_global << ","
@@ -514,6 +517,9 @@ void Lahc::flush_row_into_events_log(const char* level,
                    << attempts_used << ","
                    << history_refresh_fraction << ","
                    << refresh_center_upper << ","
+                   << post_refresh_history_min << ","
+                   << post_refresh_history_max << ","
+                   << post_refresh_history_std << ","
                    << std::fixed << std::setprecision(2)
                    << instance->get_evals() << ","
                    << event_time_sec
@@ -534,6 +540,7 @@ void Lahc::record_light_diversification_event(const double pre_upper,
 
     if (!enable_logging || !log_events.is_open()) return;
 
+    const Indicators refreshed_history_metrics = calculate_statistical_indicators(history_list);
     const double event_time_sec =
         std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - start).count();
     flush_row_into_events_log(
@@ -546,6 +553,9 @@ void Lahc::record_light_diversification_event(const double pre_upper,
         leader->last_light_attempt_count,
         history_refresh_fraction,
         post_repair_upper,
+        refreshed_history_metrics.min,
+        refreshed_history_metrics.max,
+        refreshed_history_metrics.std,
         event_time_sec
     );
 }

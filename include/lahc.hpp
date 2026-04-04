@@ -95,6 +95,9 @@ public:
                                    int attempts_used,
                                    double history_refresh_fraction,
                                    double refresh_center_upper,
+                                   double post_refresh_history_min,
+                                   double post_refresh_history_max,
+                                   double post_refresh_history_std,
                                    double event_time_sec);
     void record_light_diversification_event(double pre_upper,
                                             double post_perturb_upper,
