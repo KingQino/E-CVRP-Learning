@@ -14,8 +14,9 @@ constexpr double kScoreW3 = 0.25;
 constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
+constexpr long kLightCooldownWindows = 2L;
 constexpr long kLightUpperIdleThreshold = 5L;
-constexpr double kLightRatioThreshold = 0.40;
+constexpr double kLightRatioThreshold = 0.30;
 constexpr double kLightStdRatioThreshold = 0.50;
 constexpr double kLightDriftThreshold = 5e-4;
 constexpr double kLightHistoryResetFraction = 0.15;
@@ -53,6 +54,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     is_global_best_improved_from_last_cycle = false;
     is_upper_best_improved_from_last_cycle = false;
     restart_best_upper_cost = std::numeric_limits<double>::max();
+    light_cooldown_windows_remaining = 0L;
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;
@@ -103,6 +105,7 @@ void Lahc::initialize_heuristic() {
     no_upper_impro_win_restart = 0L;
     is_upper_best_improved_from_last_cycle = false;
     restart_best_upper_cost = std::numeric_limits<double>::max();
+    light_cooldown_windows_remaining = 0L;
     // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
     vector<vector<int>> routes = initializer->routes_constructor_with_split();
     current = new Individual(instance, preprocessor, routes,instance->compute_total_distance(routes),
@@ -209,10 +212,16 @@ void Lahc::run_heuristic() {
                       + kScoreW4 * (1.0 - drift_component);
             }
 
+            const bool light_trigger_allowed = (light_cooldown_windows_remaining == 0L);
+            if (!light_trigger_allowed) {
+                --light_cooldown_windows_remaining;
+            }
+
             // Level 1: Shrink to a local basin.
             // The routing search has not improved for several windows, the explored region is shrinking,
             // and local moves still happen often enough that light diversification can redirect the basin.
-            if (no_upper_impro_win_restart >= kLightUpperIdleThreshold &&
+            if (light_trigger_allowed &&
+                no_upper_impro_win_restart >= kLightUpperIdleThreshold &&
                 ratio_successful_moves <= kLightRatioThreshold &&
                 std_ratio <= kLightStdRatioThreshold &&
                 drift > kLightDriftThreshold) {
@@ -226,6 +235,7 @@ void Lahc::run_heuristic() {
                 reset_history_list_fraction(kLightHistoryResetFraction);
                 history_cost = history_list[v];
                 current_cost = current->upper_cost;
+                light_cooldown_windows_remaining = kLightCooldownWindows;
                 record_light_diversification_event(
                     pre_div_upper,
                     post_perturb_upper,
@@ -338,6 +348,7 @@ double Lahc::run() {
     no_upper_impro_win_restart = 0L;
     is_global_best_improved_from_last_cycle = false;
     is_upper_best_improved_from_last_cycle = false;
+    light_cooldown_windows_remaining = 0L;
     cv = 0.0;
     drift = 0.0;
     score = 0.0;

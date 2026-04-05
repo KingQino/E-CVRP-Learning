@@ -51,6 +51,7 @@ public:
     bool is_global_best_improved_from_last_cycle; // Whether global_best improved since the last logged history boundary
     bool is_upper_best_improved_from_last_cycle; // Whether the restart-best upper cost improved since the last logged history boundary
     double restart_best_upper_cost;             // The best upper-level cost found within the current restart
+    long light_cooldown_windows_remaining;      // Remaining history windows before light perturbation can trigger again
 
 
     // Lightweight timing instrumentation (active when logging is enabled)
