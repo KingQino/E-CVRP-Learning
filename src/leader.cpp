@@ -89,9 +89,9 @@ void Leader::greedy_descent(Individual *ind) {
 void Leader::light_repair(Individual *ind) {
     load_individual(ind);
 
-    perform_intra_move_greedy(&Leader::move7_intra_impro);
-    perform_inter_move_greedy(&Leader::move8_inter_impro);
-    perform_intra_move_greedy(&Leader::move7_intra_impro);
+    perform_intra_move_single_pass(&Leader::move7_intra_impro);
+    perform_inter_move_single_pass(&Leader::move8_inter_impro);
+    perform_intra_move_single_pass(&Leader::move7_intra_impro);
 
     export_individual(ind);
 }
@@ -223,6 +223,88 @@ bool Leader::perform_inter_move_greedy(const InterGreedyMemFn fn) {
             }
         } while (is_improved);
 
+    }
+
+    return is_successful;
+}
+
+bool Leader::perform_intra_move_single_pass(const IntraGreedyMemFn fn) {
+    if (num_routes < 1) return false;
+
+    bool is_successful = false;
+
+    for (int i = 0; i < num_routes; ++i) {
+        const bool is_improved = (this->*fn)(routes[i], num_nodes_per_route[i], AcceptRule::Greedy);
+        is_successful = is_improved || is_successful;
+    }
+
+    return is_successful;
+}
+
+bool Leader::perform_inter_move_single_pass(const InterGreedyMemFn fn) {
+    if (num_routes <= 1) return false;
+
+    bool is_successful = false;
+
+    auto remove_if_empty = [&](const int route) {
+        if (demand_sum_per_route[route] == 0 && num_routes > 0) {
+            const int last = num_routes - 1;
+            std::swap(routes[route], routes[last]);
+            std::swap(demand_sum_per_route[route], demand_sum_per_route[last]);
+            std::swap(num_nodes_per_route[route], num_nodes_per_route[last]);
+            memset(routes[last], 0, sizeof(int) * node_cap);
+            num_nodes_per_route[last] = 0;
+            num_routes--;
+        }
+    };
+
+    route_pairs.clear();
+    for (int i = 0; i < num_routes - 1; i++) {
+        for (int j = i + 1; j < num_routes; j++) {
+            route_pairs.insert(make_pair(i, j));
+        }
+    }
+
+    while (!route_pairs.empty()) {
+        auto [r1, r2] = *route_pairs.begin();
+        route_pairs.erase(route_pairs.begin());
+
+        if (r1 >= num_routes || r2 >= num_routes || r1 == r2) continue;
+
+        bool is_improved = (this->*fn)(routes[r1], routes[r2], num_nodes_per_route[r1], num_nodes_per_route[r2],
+                                       demand_sum_per_route[r1], demand_sum_per_route[r2], AcceptRule::Greedy);
+        is_successful = is_improved || is_successful;
+
+        if (is_improved) {
+            // clean the route beyond the length
+            std::fill(routes[r1] + num_nodes_per_route[r1], routes[r1] + node_cap, 0);
+            std::fill(routes[r2] + num_nodes_per_route[r2], routes[r2] + node_cap, 0);
+
+            if (demand_sum_per_route[r1] == 0 || demand_sum_per_route[r2] == 0) {
+                const int empty_r = demand_sum_per_route[r1] == 0 ? r1 : r2;
+                remove_if_empty(empty_r);
+                for (int i = 0; i < num_routes; i++) {
+                    route_pairs.erase({i, num_routes});
+                }
+
+                if (r1 <= num_routes - 1) {
+                    for (int i = 0; i < r1; i++) {
+                        route_pairs.emplace(i, r1);
+                    }
+                }
+                if (r2 <= num_routes - 1) {
+                    for (int i = 0; i < r2; i++) {
+                        route_pairs.emplace(i, r2);
+                    }
+                }
+
+                // Clear unused routes beyond num_routes
+                std::fill(num_nodes_per_route + num_routes, num_nodes_per_route + route_cap, 0);
+                std::fill(demand_sum_per_route + num_routes, demand_sum_per_route + route_cap, 0);
+
+                break;
+            }
+        }
     }
 
     return is_successful;

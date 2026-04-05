@@ -99,6 +99,9 @@ protected:
     bool perform_intra_move_greedy(IntraGreedyMemFn fn);
     bool perform_inter_move_greedy(InterGreedyMemFn fn);
 
+    bool perform_intra_move_single_pass(IntraGreedyMemFn fn);
+    bool perform_inter_move_single_pass(InterGreedyMemFn fn);
+
     /* ============================ */
     /* Primitive operators (O(n^2)) */
     static void relocate_pos(int* route, int from, int to);
