@@ -20,6 +20,11 @@ constexpr double kLightRatioThreshold = 0.30;
 constexpr double kLightStdRatioThreshold = 0.50;
 constexpr double kLightDriftThreshold = 5e-4;
 constexpr double kLightHistoryResetFraction = 0.15;
+constexpr long kModerateUpperIdleThreshold = 5L;
+constexpr long kModerateFullIdleThreshold = 2L;
+constexpr double kModerateRatioThreshold = 0.10;
+constexpr double kModerateStdRatioThreshold = 0.25;
+constexpr double kModerateDriftThreshold = 1e-3;
 constexpr double kModerateHistoryResetFraction = 0.45;
 }
 
@@ -220,40 +225,43 @@ void Lahc::run_heuristic() {
             // Level 1: Shrink to a local basin.
             // The routing search has not improved for several windows, the explored region is shrinking,
             // and local moves still happen often enough that light diversification can redirect the basin.
-            if (light_trigger_allowed &&
-                no_upper_impro_win_restart >= kLightUpperIdleThreshold &&
-                ratio_successful_moves <= kLightRatioThreshold &&
-                std_ratio <= kLightStdRatioThreshold &&
-                drift > kLightDriftThreshold) {
-                const double pre_div_upper = current->upper_cost;
-                leader->light_perturb(current);
-                const double post_perturb_upper = current->upper_cost;
-
-                leader->light_repair(current);
-                const double post_repair_upper = current->upper_cost;
-
-                reset_history_list_fraction(kLightHistoryResetFraction);
-                history_cost = history_list[v];
-                current_cost = current->upper_cost;
-                light_cooldown_windows_remaining = kLightCooldownWindows;
-                record_light_diversification_event(
-                    pre_div_upper,
-                    post_perturb_upper,
-                    post_repair_upper,
-                    kLightHistoryResetFraction
-                );
-            }
+            // if (light_trigger_allowed &&
+            //     no_upper_impro_win_restart >= kLightUpperIdleThreshold &&
+            //     ratio_successful_moves <= kLightRatioThreshold &&
+            //     std_ratio <= kLightStdRatioThreshold &&
+            //     drift > kLightDriftThreshold) {
+            //     const double pre_div_upper = current->upper_cost;
+            //     leader->light_perturb(current);
+            //     const double post_perturb_upper = current->upper_cost;
+            //
+            //     leader->light_repair(current);
+            //     const double post_repair_upper = current->upper_cost;
+            //
+            //     reset_history_list_fraction(kLightHistoryResetFraction);
+            //     history_cost = history_list[v];
+            //     current_cost = current->upper_cost;
+            //     light_cooldown_windows_remaining = kLightCooldownWindows;
+            //     record_light_diversification_event(
+            //         pre_div_upper,
+            //         post_perturb_upper,
+            //         post_repair_upper,
+            //         kLightHistoryResetFraction
+            //     );
+            // }
 
             // Level 2: trapped in a narrow basin
             // The search is trapped in a narrow basin and has very limited ability to escape through normal local moves.
-            // if (no_full_impro_win_restart >= 5L && ratio_successful_moves <= 0.10 &&
-            //     std_ratio <= 0.25 && drift <= 1e-3) {
-            //     // cout << ">>> Moderate Perturbation <<< " << endl;
-            //     leader->moderate_perturb(current);
-            //     leader->moderate_repair(current);
-            //     reset_history_list_fraction(kModerateHistoryResetFraction);
-            //     history_cost = history_list[v];
-            // }
+            if (no_upper_impro_win_restart >= kModerateUpperIdleThreshold &&
+                no_full_impro_win_restart >= kModerateFullIdleThreshold &&
+                ratio_successful_moves <= kModerateRatioThreshold &&
+                std_ratio <= kModerateStdRatioThreshold &&
+                drift <= kModerateDriftThreshold) {
+                leader->moderate_perturb(current);
+                leader->light_repair(current);
+                reset_history_list_fraction(kModerateHistoryResetFraction);
+                history_cost = history_list[v];
+                current_cost = current->upper_cost;
+            }
 
             // Level 3: Search freeze
             // The search has effectively frozen, with almost no accepted moves and negligible change in the history list.
