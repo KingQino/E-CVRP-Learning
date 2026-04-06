@@ -642,6 +642,9 @@ void LeaderMigrating::moderate_perturb(Individual *ind) {
         5,
         std::max(2, static_cast<int>(std::ceil(0.25 * static_cast<double>(num_routes))))
     );
+    last_moderate_target_changed_routes = target_changed_routes;
+    last_moderate_changed_routes = 0;
+    last_moderate_attempt_count = 0;
 
     moderate_perturb_changed_routes = 0;
     constexpr int max_attempt_count = 200;
@@ -660,6 +663,8 @@ void LeaderMigrating::moderate_perturb(Individual *ind) {
 
         moderate_perturb_changed_routes += 2;
     }
+    last_moderate_changed_routes = moderate_perturb_changed_routes;
+    last_moderate_attempt_count = attempt_count;
 
     export_individual(ind);
 }

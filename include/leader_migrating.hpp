@@ -25,6 +25,9 @@ public:
     int last_light_target_changed_routes = 0;
     int last_light_changed_routes = 0;
     int last_light_attempt_count = 0;
+    int last_moderate_target_changed_routes = 0;
+    int last_moderate_changed_routes = 0;
+    int last_moderate_attempt_count = 0;
 
 protected:
     /* ==================================================================================== */

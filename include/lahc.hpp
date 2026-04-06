@@ -72,6 +72,13 @@ public:
     double light_total_upper_jump;
     double light_total_repair_gain;
     double light_total_refresh_fraction;
+    long moderate_trigger_count;
+    long moderate_total_changed_routes;
+    long moderate_total_target_changed_routes;
+    long moderate_total_attempts;
+    double moderate_total_upper_jump;
+    double moderate_total_repair_gain;
+    double moderate_total_refresh_fraction;
 
     Initializer* initializer;
     LeaderMigrating* leader;
@@ -100,10 +107,22 @@ public:
                                    double post_refresh_history_max,
                                    double post_refresh_history_std,
                                    double event_time_sec);
+    void record_diversification_event(const char* level,
+                                      double pre_upper,
+                                      double post_perturb_upper,
+                                      double post_repair_upper,
+                                      int changed_routes,
+                                      int target_changed_routes,
+                                      int attempts_used,
+                                      double history_refresh_fraction);
     void record_light_diversification_event(double pre_upper,
                                             double post_perturb_upper,
                                             double post_repair_upper,
                                             double history_refresh_fraction);
+    void record_moderate_diversification_event(double pre_upper,
+                                               double post_perturb_upper,
+                                               double post_repair_upper,
+                                               double history_refresh_fraction);
     void save_log_for_solution() override;
     void save_log_for_profile() const;
     void save_log_for_history_list() const;
