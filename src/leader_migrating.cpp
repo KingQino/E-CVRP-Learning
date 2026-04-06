@@ -47,11 +47,11 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
     };
 
     perturb_moderate_ops = {
-        &LeaderMigrating::op_relocate_inter_no_cost,
-        &LeaderMigrating::op_swap_inter_no_cost,
-        &LeaderMigrating::op_2opt_inter_h2h_no_cost,
-        &LeaderMigrating::op_2opt_inter_h2t_no_cost,
-        &LeaderMigrating::op_relocate_inter_empty_no_cost
+        &LeaderMigrating::op_relocate_inter_light,
+        &LeaderMigrating::op_swap_inter_light,
+        &LeaderMigrating::op_2opt_inter_h2h_light,
+        &LeaderMigrating::op_2opt_inter_h2t_light,
+        &LeaderMigrating::op_relocate_inter_with_empty_route_light
     };
 
     w_routes = new int*[route_cap];
