@@ -16,6 +16,8 @@ constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 constexpr long kLightCooldownWindows = 2L;
 constexpr long kModerateCooldownWindows = 2L;
+constexpr double kStrongRatioThreshold = 0.01;
+constexpr double kStrongDriftThreshold = 1e-3;
 constexpr long kLightUpperIdleThreshold = 5L;
 constexpr double kLightRatioThreshold = 0.30;
 constexpr double kLightStdRatioThreshold = 0.50;
@@ -265,35 +267,46 @@ void Lahc::run_heuristic() {
 
             // Level 2: trapped in a narrow basin
             // The search is trapped in a narrow basin and has very limited ability to escape through normal local moves.
-            if (moderate_trigger_allowed &&
-                no_upper_impro_win_restart >= kModerateUpperIdleThreshold &&
-                no_full_impro_win_restart >= kModerateFullIdleThreshold &&
-                ratio_successful_moves <= kModerateRatioThreshold &&
-                std_ratio <= kModerateStdRatioThreshold &&
-                drift <= kModerateDriftThreshold) {
-                const double pre_div_upper = current->upper_cost;
-                leader->moderate_perturb(current);
-                const double post_perturb_upper = current->upper_cost;
-                leader->moderate_repair(current);
-                const double post_repair_upper = current->upper_cost;
-                reset_history_list_fraction(kModerateHistoryResetFraction);
-                history_cost = history_list[v];
-                current_cost = current->upper_cost;
-                moderate_cooldown_windows_remaining = kModerateCooldownWindows;
-                record_moderate_diversification_event(
-                    pre_div_upper,
-                    post_perturb_upper,
-                    post_repair_upper,
-                    kModerateHistoryResetFraction
-                );
-            }
+            // if (no_upper_impro_win_restart >= kModerateUpperIdleThreshold &&
+            //     no_full_impro_win_restart >= kModerateFullIdleThreshold &&
+            //     ratio_successful_moves <= kModerateRatioThreshold &&
+            //     std_ratio <= kModerateStdRatioThreshold &&
+            //     drift <= kModerateDriftThreshold) {
+            //     const double pre_div_upper = current->upper_cost;
+            //     leader->moderate_perturb(current);
+            //     const double post_perturb_upper = current->upper_cost;
+            //     leader->moderate_repair(current);
+            //     const double post_repair_upper = current->upper_cost;
+            //     reset_history_list_fraction(kModerateHistoryResetFraction);
+            //     history_cost = history_list[v];
+            //     current_cost = current->upper_cost;
+            //     record_moderate_diversification_event(
+            //         pre_div_upper,
+            //         post_perturb_upper,
+            //         post_repair_upper,
+            //         kModerateHistoryResetFraction
+            //     );
+            // }
 
             // Level 3: Search freeze
             // The search has effectively frozen, with almost no accepted moves and negligible change in the history list.
-            // if (ratio_successful_moves <= 0.001 && drift <= 1e-3) {
-            //     // cout << ">>> Restarting <<< " << endl;
-            //     break;
-            // }
+            if (ratio_successful_moves <= kStrongRatioThreshold) {
+                const double pre_restart_upper = current->upper_cost;
+                record_diversification_event(
+                    "strong_restart",
+                    pre_restart_upper,
+                    pre_restart_upper,
+                    pre_restart_upper,
+                    0,
+                    0,
+                    0,
+                    0.0
+                );
+                if (enable_logging) {
+                    flush_row_into_evol_log();
+                }
+                break;
+            }
 
             if (enable_logging) {
                 flush_row_into_evol_log();
