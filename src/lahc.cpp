@@ -16,6 +16,7 @@ constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 constexpr long kLightCooldownWindows = 2L;
 constexpr long kModerateCooldownWindows = 2L;
+constexpr int kEliteRestartPeriod = 3;
 constexpr double kStrongRatioThreshold = 0.01;
 constexpr double kStrongDriftThreshold = 1e-3;
 constexpr long kLightUpperIdleThreshold = 5L;
@@ -115,11 +116,77 @@ Lahc::~Lahc() {
 }
 
 void Lahc::restart_heuristic() {
-    initialize_heuristic();
+    if (should_use_elite_restart()) {
+        elite_restart_heuristic();
+    } else {
+        initialize_heuristic();
+    }
+}
+
+bool Lahc::should_use_elite_restart() const {
+    return restart_idx > 0
+        && (restart_idx + 1) % kEliteRestartPeriod == 0
+        && global_best
+        && global_best->num_routes > 0
+        && global_best->lower_cost < INFEASIBLE;
 }
 
 void Lahc::initialize_heuristic() {
     delete current;
+    current = nullptr;
+    reset_restart_state();
+
+    // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
+    vector<vector<int>> routes = initializer->routes_constructor_with_split();
+    current = new Individual(instance, preprocessor, routes, instance->compute_total_distance(routes),
+        instance->compute_demand_sum_per_route(routes));
+    routes.clear();
+    routes.shrink_to_fit();
+
+    run_restart_greedy_descent();
+    initialize_restart_history_list();
+    run_restart_follower();
+    finish_restart_initialization();
+}
+
+void Lahc::elite_restart_heuristic() {
+    delete current;
+    current = new Individual(*global_best);
+    current->lower_cost = std::numeric_limits<double>::max();
+    reset_restart_state();
+    is_global_best_improved_from_last_cycle = false;
+
+    const double pre_restart_upper = current->upper_cost;
+    double post_perturb_upper = pre_restart_upper;
+    if (enable_logging) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        leader->moderate_perturb(current);
+        post_perturb_upper = current->upper_cost;
+        leader->moderate_repair(current);
+        prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+    } else {
+        leader->moderate_perturb(current);
+        post_perturb_upper = current->upper_cost;
+        leader->moderate_repair(current);
+    }
+    const double post_repair_upper = current->upper_cost;
+
+    initialize_restart_history_list();
+    record_diversification_event(
+        "elite_restart",
+        pre_restart_upper,
+        post_perturb_upper,
+        post_repair_upper,
+        leader->last_moderate_changed_routes,
+        leader->last_moderate_target_changed_routes,
+        leader->last_moderate_attempt_count,
+        1.0
+    );
+    run_restart_follower();
+    finish_restart_initialization();
+}
+
+void Lahc::reset_restart_state() {
     ++restart_idx;
     no_full_impro_win_restart = 0L;
     no_upper_impro_win_restart = 0L;
@@ -127,13 +194,9 @@ void Lahc::initialize_heuristic() {
     restart_best_upper_cost = std::numeric_limits<double>::max();
     light_cooldown_windows_remaining = 0L;
     moderate_cooldown_windows_remaining = 0L;
-    // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
-    vector<vector<int>> routes = initializer->routes_constructor_with_split();
-    current = new Individual(instance, preprocessor, routes,instance->compute_total_distance(routes),
-        instance->compute_demand_sum_per_route(routes));
-    routes.clear();
-    routes.shrink_to_fit();
+}
 
+void Lahc::run_restart_greedy_descent() {
     if (enable_logging) {
         const auto t0 = std::chrono::high_resolution_clock::now();
         leader->greedy_descent(current);
@@ -141,11 +204,15 @@ void Lahc::initialize_heuristic() {
     } else {
         leader->greedy_descent(current);
     }
+}
 
-    for (int i =0; i < history_length; i++) {
+void Lahc::initialize_restart_history_list() {
+    for (int i = 0; i < history_length; i++) {
         history_list[i] = current->upper_cost * history_noise(random_engine);
     }
+}
 
+void Lahc::run_restart_follower() {
     if (enable_logging) {
         const auto t0 = std::chrono::high_resolution_clock::now();
         follower->run(current);
@@ -154,7 +221,9 @@ void Lahc::initialize_heuristic() {
     } else {
         follower->run(current);
     }
+}
 
+void Lahc::finish_restart_initialization() {
     if (current->lower_cost < global_best->lower_cost) {
         *global_best = *current;
         no_full_impro_win_restart = 0L;

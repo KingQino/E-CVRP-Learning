@@ -90,6 +90,13 @@ public:
     double run() override;
     void initialize_heuristic() override;
     void restart_heuristic();
+    bool should_use_elite_restart() const;
+    void elite_restart_heuristic();
+    void reset_restart_state();
+    void run_restart_greedy_descent();
+    void initialize_restart_history_list();
+    void run_restart_follower();
+    void finish_restart_initialization();
     void run_heuristic() override;
     void open_log_for_evolution() override;
     void close_log_for_evolution() override;
