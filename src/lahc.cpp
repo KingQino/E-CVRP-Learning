@@ -15,6 +15,7 @@ constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 constexpr long kLightCooldownWindows = 2L;
+constexpr long kModerateCooldownWindows = 2L;
 constexpr long kLightUpperIdleThreshold = 5L;
 constexpr double kLightRatioThreshold = 0.30;
 constexpr double kLightStdRatioThreshold = 0.50;
@@ -60,6 +61,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     is_upper_best_improved_from_last_cycle = false;
     restart_best_upper_cost = std::numeric_limits<double>::max();
     light_cooldown_windows_remaining = 0L;
+    moderate_cooldown_windows_remaining = 0L;
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;
@@ -118,6 +120,7 @@ void Lahc::initialize_heuristic() {
     is_upper_best_improved_from_last_cycle = false;
     restart_best_upper_cost = std::numeric_limits<double>::max();
     light_cooldown_windows_remaining = 0L;
+    moderate_cooldown_windows_remaining = 0L;
     // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
     vector<vector<int>> routes = initializer->routes_constructor_with_split();
     current = new Individual(instance, preprocessor, routes,instance->compute_total_distance(routes),
@@ -228,6 +231,10 @@ void Lahc::run_heuristic() {
             if (!light_trigger_allowed) {
                 --light_cooldown_windows_remaining;
             }
+            const bool moderate_trigger_allowed = (moderate_cooldown_windows_remaining == 0L);
+            if (!moderate_trigger_allowed) {
+                --moderate_cooldown_windows_remaining;
+            }
 
             // Level 1: Shrink to a local basin.
             // The routing search has not improved for several windows, the explored region is shrinking,
@@ -258,7 +265,8 @@ void Lahc::run_heuristic() {
 
             // Level 2: trapped in a narrow basin
             // The search is trapped in a narrow basin and has very limited ability to escape through normal local moves.
-            if (no_upper_impro_win_restart >= kModerateUpperIdleThreshold &&
+            if (moderate_trigger_allowed &&
+                no_upper_impro_win_restart >= kModerateUpperIdleThreshold &&
                 no_full_impro_win_restart >= kModerateFullIdleThreshold &&
                 ratio_successful_moves <= kModerateRatioThreshold &&
                 std_ratio <= kModerateStdRatioThreshold &&
@@ -266,11 +274,12 @@ void Lahc::run_heuristic() {
                 const double pre_div_upper = current->upper_cost;
                 leader->moderate_perturb(current);
                 const double post_perturb_upper = current->upper_cost;
-                leader->light_repair(current);
+                leader->moderate_repair(current);
                 const double post_repair_upper = current->upper_cost;
                 reset_history_list_fraction(kModerateHistoryResetFraction);
                 history_cost = history_list[v];
                 current_cost = current->upper_cost;
+                moderate_cooldown_windows_remaining = kModerateCooldownWindows;
                 record_moderate_diversification_event(
                     pre_div_upper,
                     post_perturb_upper,
@@ -373,6 +382,7 @@ double Lahc::run() {
     is_global_best_improved_from_last_cycle = false;
     is_upper_best_improved_from_last_cycle = false;
     light_cooldown_windows_remaining = 0L;
+    moderate_cooldown_windows_remaining = 0L;
     cv = 0.0;
     drift = 0.0;
     score = 0.0;
