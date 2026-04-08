@@ -160,18 +160,20 @@ void Lahc::elite_restart_heuristic() {
     double post_perturb_upper = pre_restart_upper;
     if (enable_logging) {
         const auto t0 = std::chrono::high_resolution_clock::now();
-        leader->moderate_perturb(current);
+        leader->strong_perturb(current);
         post_perturb_upper = current->upper_cost;
-        leader->moderate_repair(current);
+        leader->greedy_descent(current);
         prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
     } else {
-        leader->moderate_perturb(current);
+        leader->strong_perturb(current);
         post_perturb_upper = current->upper_cost;
-        leader->moderate_repair(current);
+        leader->greedy_descent(current);
     }
     const double post_repair_upper = current->upper_cost;
 
-    initialize_restart_history_list();
+    for (int i = 0; i < history_length; i++) {
+        history_list[i] = current->upper_cost * perturb_history_noise(random_engine);
+    }
     record_diversification_event(
         "elite_restart",
         pre_restart_upper,
