@@ -18,6 +18,7 @@ public:
 
     void light_perturb(Individual* ind);
     void moderate_perturb(Individual* ind);
+    void strong_perturb(Individual* ind);
     void perturb(Individual* ind);
 
     int max_attempts = 0;
@@ -121,8 +122,12 @@ protected:
     int* w_demand_sum_per_route = nullptr;
     int w_num_routes = 0;
     double w_upper_cost = 0.0;
+    std::vector<int> w_touched_route;
     void load_ind_to_working_state(const Individual* ind);
     void export_working_state_to_ind(Individual* ind) const;
+    void reset_working_touched_routes();
+    bool mark_working_route_touched(int route);
+    int count_working_touched_routes() const;
 
     bool op_relocate_intra_no_cost();
     bool op_relocate_inter_no_cost();

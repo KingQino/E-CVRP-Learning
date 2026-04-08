@@ -4,6 +4,7 @@
 
 #include "leader_migrating.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
@@ -63,6 +64,7 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
     std::memset(w_num_nodes_per_route, 0, sizeof(int) * route_cap);
     w_demand_sum_per_route = new int[route_cap];
     std::memset(w_demand_sum_per_route, 0, sizeof(int) * route_cap);
+    w_touched_route.assign(static_cast<size_t>(route_cap), 0);
 }
 
 LeaderMigrating::~LeaderMigrating() noexcept {
@@ -669,6 +671,57 @@ void LeaderMigrating::moderate_perturb(Individual *ind) {
     export_individual(ind);
 }
 
+void LeaderMigrating::strong_perturb(Individual *ind) {
+    load_ind_to_working_state(ind);
+
+    const int target_changed_routes = std::ceil(1.2 * std::sqrt(w_num_routes));
+    const int max_attempt_count = 8 + 4 * target_changed_routes;
+
+    reset_working_touched_routes();
+
+    int attempt_count = 0;
+    int num_touched_routes = 0;
+
+    attempt_count++;
+    (void)op_relocate_inter_empty_no_cost();
+    num_touched_routes = count_working_touched_routes();
+
+    while (num_touched_routes < target_changed_routes && attempt_count < max_attempt_count) {
+        attempt_count++;
+
+        const int op = perturb_op_selector(random_engine);
+        (void)(this->*perturb_ops_no_cost[op])();
+
+        num_touched_routes = count_working_touched_routes();
+    }
+
+    w_upper_cost = instance->calculate_total_dist_follower(w_routes, w_num_routes, w_num_nodes_per_route);
+    instance->evals_ += (instance->num_customer_ + w_num_routes) / static_cast<double>(instance->problem_size_);
+
+    export_working_state_to_ind(ind);
+}
+
+void LeaderMigrating::reset_working_touched_routes() {
+    if (w_touched_route.size() != static_cast<size_t>(route_cap)) {
+        w_touched_route.assign(static_cast<size_t>(route_cap), 0);
+    } else {
+        std::fill(w_touched_route.begin(), w_touched_route.end(), 0);
+    }
+}
+
+bool LeaderMigrating::mark_working_route_touched(const int route) {
+    if (route < 0 || route >= route_cap) return false;
+
+    int& touched = w_touched_route[static_cast<size_t>(route)];
+    const bool is_new = touched == 0;
+    touched = 1;
+    return is_new;
+}
+
+int LeaderMigrating::count_working_touched_routes() const {
+    return static_cast<int>(std::count(w_touched_route.begin(), w_touched_route.end(), 1));
+}
+
 void LeaderMigrating::load_ind_to_working_state(const Individual* ind) {
     this->w_num_routes = ind->num_routes;
     for (int i = 0; i < w_num_routes; ++i) {
@@ -720,7 +773,12 @@ bool LeaderMigrating::perform_intra_move_no_cost(const IntraMemNoCostFn fn) {
     dist_route.param(Param(0, w_num_routes - 1));
     const int r = dist_route(random_engine);
 
-    return (this->*fn)(w_routes[r], w_num_nodes_per_route[r]);
+    const bool is_moved = (this->*fn)(w_routes[r], w_num_nodes_per_route[r]);
+    if (is_moved) {
+        mark_working_route_touched(r);
+    }
+
+    return is_moved;
 }
 
 bool LeaderMigrating::perform_inter_move_no_cost(const InterMemNoCostFn fn) {
@@ -738,10 +796,14 @@ bool LeaderMigrating::perform_inter_move_no_cost(const InterMemNoCostFn fn) {
         w_demand_sum_per_route[r1], w_demand_sum_per_route[r2]);
 
     if (is_moved) {
+        mark_working_route_touched(r1);
+        mark_working_route_touched(r2);
+
         // Clean empty routes if any, and maintain the route contiguity in the working memory arrays
         auto remove_if_empty = [&](const int route) {
             if (w_demand_sum_per_route[route] == 0 && w_num_routes > 0) {
                 const int last = w_num_routes - 1;
+                mark_working_route_touched(last);
 
                 std::swap(w_routes[route], w_routes[last]);
                 std::swap(w_demand_sum_per_route[route], w_demand_sum_per_route[last]);
@@ -782,7 +844,11 @@ bool LeaderMigrating::perform_inter_move_with_empty_route_no_cost(const InterMem
         w_num_nodes_per_route[r1],w_num_nodes_per_route[r2],
         w_demand_sum_per_route[r1], w_demand_sum_per_route[r2]);
 
-    if (is_moved) w_num_routes++;
+    if (is_moved) {
+        w_num_routes++;
+        mark_working_route_touched(r1);
+        mark_working_route_touched(r2);
+    }
 
     return is_moved;
 }
