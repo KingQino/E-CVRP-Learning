@@ -29,6 +29,9 @@ public:
     int last_moderate_target_changed_routes = 0;
     int last_moderate_changed_routes = 0;
     int last_moderate_attempt_count = 0;
+    int last_strong_target_changed_routes = 0;
+    int last_strong_changed_routes = 0;
+    int last_strong_attempt_count = 0;
 
 protected:
     /* ==================================================================================== */

@@ -92,6 +92,7 @@ public:
     void restart_heuristic();
     bool should_use_elite_restart() const;
     void elite_restart_heuristic();
+    void construct_random_split_solution();
     void reset_restart_state();
     void run_restart_greedy_descent();
     void initialize_restart_history_list();

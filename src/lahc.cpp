@@ -17,6 +17,7 @@ constexpr double kScoreDriftCap = 0.01;
 constexpr long kLightCooldownWindows = 2L;
 constexpr long kModerateCooldownWindows = 2L;
 constexpr int kEliteRestartPeriod = 3;
+constexpr double kEliteRestartUpperGuardRatio = 1.01;
 constexpr double kStrongRatioThreshold = 0.01;
 constexpr double kStrongDriftThreshold = 1e-3;
 constexpr long kLightUpperIdleThreshold = 5L;
@@ -136,17 +137,20 @@ void Lahc::initialize_heuristic() {
     current = nullptr;
     reset_restart_state();
 
+    construct_random_split_solution();
+    run_restart_greedy_descent();
+    initialize_restart_history_list();
+    run_restart_follower();
+    finish_restart_initialization();
+}
+
+void Lahc::construct_random_split_solution() {
     // vector<vector<int>> routes = initializer->routes_constructor_with_hien_method();
     vector<vector<int>> routes = initializer->routes_constructor_with_split();
     current = new Individual(instance, preprocessor, routes, instance->compute_total_distance(routes),
         instance->compute_demand_sum_per_route(routes));
     routes.clear();
     routes.shrink_to_fit();
-
-    run_restart_greedy_descent();
-    initialize_restart_history_list();
-    run_restart_follower();
-    finish_restart_initialization();
 }
 
 void Lahc::elite_restart_heuristic() {
@@ -170,20 +174,34 @@ void Lahc::elite_restart_heuristic() {
         leader->greedy_descent(current);
     }
     const double post_repair_upper = current->upper_cost;
+    const bool accept_elite_restart =
+        post_repair_upper <= pre_restart_upper * kEliteRestartUpperGuardRatio + EPSILON;
 
     for (int i = 0; i < history_length; i++) {
         history_list[i] = current->upper_cost * perturb_history_noise(random_engine);
     }
     record_diversification_event(
-        "elite_restart",
+        accept_elite_restart ? "elite_restart" : "elite_restart_rejected",
         pre_restart_upper,
         post_perturb_upper,
         post_repair_upper,
-        leader->last_moderate_changed_routes,
-        leader->last_moderate_target_changed_routes,
-        leader->last_moderate_attempt_count,
+        leader->last_strong_changed_routes,
+        leader->last_strong_target_changed_routes,
+        leader->last_strong_attempt_count,
         1.0
     );
+
+    if (!accept_elite_restart) {
+        delete current;
+        current = nullptr;
+        construct_random_split_solution();
+        run_restart_greedy_descent();
+        initialize_restart_history_list();
+        run_restart_follower();
+        finish_restart_initialization();
+        return;
+    }
+
     run_restart_follower();
     finish_restart_initialization();
 }

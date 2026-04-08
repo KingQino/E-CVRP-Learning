@@ -676,6 +676,9 @@ void LeaderMigrating::strong_perturb(Individual *ind) {
 
     const int target_changed_routes = std::ceil(1.2 * std::sqrt(w_num_routes));
     const int max_attempt_count = 8 + 4 * target_changed_routes;
+    last_strong_target_changed_routes = target_changed_routes;
+    last_strong_changed_routes = 0;
+    last_strong_attempt_count = 0;
 
     reset_working_touched_routes();
 
@@ -694,6 +697,8 @@ void LeaderMigrating::strong_perturb(Individual *ind) {
 
         num_touched_routes = count_working_touched_routes();
     }
+    last_strong_changed_routes = num_touched_routes;
+    last_strong_attempt_count = attempt_count;
 
     w_upper_cost = instance->calculate_total_dist_follower(w_routes, w_num_routes, w_num_nodes_per_route);
     instance->evals_ += (instance->num_customer_ + w_num_routes) / static_cast<double>(instance->problem_size_);
