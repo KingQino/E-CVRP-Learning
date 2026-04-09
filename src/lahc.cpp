@@ -14,6 +14,7 @@ constexpr double kScoreW3 = 0.25;
 constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
+constexpr double kStrongRatioThreshold = 0.01;
 constexpr double kLightHistoryResetFraction = 0.15;
 constexpr double kModerateHistoryResetFraction = 0.45;
 }
@@ -226,6 +227,9 @@ void Lahc::run_heuristic() {
             //     // cout << ">>> Restarting <<< " << endl;
             //     break;
             // }
+            if (ratio_successful_moves <= kStrongRatioThreshold) {
+                break;
+            }
 
             if (enable_logging) {
                 flush_row_into_evol_log();
