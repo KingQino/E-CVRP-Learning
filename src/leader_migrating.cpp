@@ -36,7 +36,9 @@ LeaderMigrating::LeaderMigrating(std::mt19937& engine, Case *instance, Preproces
         &LeaderMigrating::op_swap_inter_no_cost,
         &LeaderMigrating::op_2opt_inter_h2h_no_cost,
         &LeaderMigrating::op_2opt_inter_h2t_no_cost,
-        &LeaderMigrating::op_relocate_inter_empty_no_cost
+        &LeaderMigrating::op_relocate_inter_empty_no_cost,
+        &LeaderMigrating::op_relocate2_inter_empty_no_cost,
+        &LeaderMigrating::op_relocate3_inter_empty_no_cost
     };
 
     perturb_light_ops = {
@@ -684,11 +686,6 @@ void LeaderMigrating::strong_perturb(Individual *ind) {
 
     int attempt_count = 0;
     int num_touched_routes = 0;
-
-    attempt_count++;
-    (void)op_relocate_inter_empty_no_cost();
-    num_touched_routes = count_working_touched_routes();
-
     while (num_touched_routes < target_changed_routes && attempt_count < max_attempt_count) {
         attempt_count++;
 
@@ -699,6 +696,10 @@ void LeaderMigrating::strong_perturb(Individual *ind) {
     }
     last_strong_changed_routes = num_touched_routes;
     last_strong_attempt_count = attempt_count;
+
+    (void)op_relocate_inter_empty_no_cost();
+    (void)op_relocate2_inter_empty_no_cost();
+    (void)op_relocate3_inter_empty_no_cost();
 
     w_upper_cost = instance->calculate_total_dist_follower(w_routes, w_num_routes, w_num_nodes_per_route);
     instance->evals_ += (instance->num_customer_ + w_num_routes) / static_cast<double>(instance->problem_size_);
@@ -770,6 +771,14 @@ bool LeaderMigrating::op_2opt_inter_h2t_no_cost() {
 }
 bool LeaderMigrating::op_relocate_inter_empty_no_cost() {
     return perform_inter_move_with_empty_route_no_cost(&LeaderMigrating::node_relocate_inter_with_empty_route_direct); // M8
+}
+
+bool LeaderMigrating::op_relocate2_inter_empty_no_cost() {
+    return perform_inter_move_with_empty_route_no_cost(&LeaderMigrating::node_relocate2_inter_with_empty_route_direct); // M8
+}
+
+bool LeaderMigrating::op_relocate3_inter_empty_no_cost() {
+    return perform_inter_move_with_empty_route_no_cost(&LeaderMigrating::node_relocate3_inter_with_empty_route_direct); // M8
 }
 
 bool LeaderMigrating::perform_intra_move_no_cost(const IntraMemNoCostFn fn) {
@@ -1123,6 +1132,93 @@ bool LeaderMigrating::node_relocate_inter_with_empty_route_direct(int *route1, i
     route2[2] = depot;
     length2 = 3;
     loading2 += instance->get_customer_demand_(x);
+
+    return true;
+}
+
+bool LeaderMigrating::node_relocate2_inter_with_empty_route_direct(
+    int *route1, int *route2,
+    int &length1, int &length2,
+    int &loading1, int &loading2) {
+
+    if (length1 < 5) return false; // need at least depot + 2 nodes + depot
+
+    const int depot = instance->depot_;
+
+    // initialize empty route2
+    route2[0] = depot;
+    route2[1] = depot;
+    length2 = 2;
+    loading2 = 0;
+
+    // pick starting index (ensure i+1 valid customer)
+    dist_i.param(Param(1, length1 - 3));
+    const int i = dist_i(random_engine);
+
+    const int x1 = route1[i];
+    const int x2 = route1[i + 1];
+
+    // remove segment [i, i+1] from route1
+    for (int p = i; p < length1 - 2; p++) {
+        route1[p] = route1[p + 2];
+    }
+    length1 -= 2;
+
+    const int demand = instance->get_customer_demand_(x1)
+                     + instance->get_customer_demand_(x2);
+    loading1 -= demand;
+
+    // insert into route2: depot - x1 - x2 - depot
+    route2[1] = x1;
+    route2[2] = x2;
+    route2[3] = depot;
+    length2 = 4;
+    loading2 += demand;
+
+    return true;
+}
+
+bool LeaderMigrating::node_relocate3_inter_with_empty_route_direct(
+    int *route1, int *route2,
+    int &length1, int &length2,
+    int &loading1, int &loading2) {
+
+    if (length1 < 6) return false; // depot + 3 nodes + depot
+
+    const int depot = instance->depot_;
+
+    // initialize empty route2
+    route2[0] = depot;
+    route2[1] = depot;
+    length2 = 2;
+    loading2 = 0;
+
+    // pick starting index (ensure i+2 valid)
+    dist_i.param(Param(1, length1 - 4));
+    const int i = dist_i(random_engine);
+
+    const int x1 = route1[i];
+    const int x2 = route1[i + 1];
+    const int x3 = route1[i + 2];
+
+    // remove segment [i, i+1, i+2]
+    for (int p = i; p < length1 - 3; p++) {
+        route1[p] = route1[p + 3];
+    }
+    length1 -= 3;
+
+    const int demand = instance->get_customer_demand_(x1)
+                     + instance->get_customer_demand_(x2)
+                     + instance->get_customer_demand_(x3);
+    loading1 -= demand;
+
+    // insert into route2
+    route2[1] = x1;
+    route2[2] = x2;
+    route2[3] = x3;
+    route2[4] = depot;
+    length2 = 5;
+    loading2 += demand;
 
     return true;
 }

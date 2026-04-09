@@ -114,7 +114,7 @@ protected:
 
     /* ============================ */
     /* Strong perturbation */
-    static constexpr int kNumPerturbOps = 5;
+    static constexpr int kNumPerturbOps = 7;
     std::array<OpFn, kNumOps> ops_no_cost{};
     std::array<OpFn, kNumPerturbOps> perturb_ops_no_cost{};
     std::uniform_int_distribution<int> perturb_op_selector; // [0, kNumPerturbOps-1]
@@ -140,6 +140,8 @@ protected:
     bool op_2opt_inter_h2h_no_cost();
     bool op_2opt_inter_h2t_no_cost();
     bool op_relocate_inter_empty_no_cost();
+    bool op_relocate2_inter_empty_no_cost();
+    bool op_relocate3_inter_empty_no_cost();
 
     bool perform_intra_move_no_cost(IntraMemNoCostFn fn);
     bool perform_inter_move_no_cost(InterMemNoCostFn fn);
@@ -154,6 +156,8 @@ protected:
     bool two_opt_inter_head_to_head_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
     bool two_opt_inter_head_to_tail_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
     bool node_relocate_inter_with_empty_route_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool node_relocate2_inter_with_empty_route_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
+    bool node_relocate3_inter_with_empty_route_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
 
     /* ============================ */
     /* Light/Moderate perturbation */
