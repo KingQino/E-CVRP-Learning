@@ -86,27 +86,6 @@ void Leader::greedy_descent(Individual *ind) {
     export_individual(ind);
 }
 
-void Leader::light_repair(Individual *ind) {
-    load_individual(ind);
-
-    perform_intra_move_greedy(&Leader::move7_intra_impro);
-    perform_inter_move_greedy(&Leader::move8_inter_impro);
-    perform_intra_move_greedy(&Leader::move7_intra_impro);
-
-    export_individual(ind);
-}
-
-void Leader::moderate_repair(Individual *ind) {
-    load_individual(ind);
-
-    perform_intra_move_greedy(&Leader::move7_intra_impro);
-    perform_inter_move_greedy(&Leader::move1_inter_impro);
-    perform_inter_move_greedy(&Leader::move8_inter_impro);
-    perform_intra_move_greedy(&Leader::move7_intra_impro);
-
-    export_individual(ind);
-}
-
 void Leader::prepare_greedy_moves() {
     intra_greedy_moves = {
         &Leader::move1_intra_impro,

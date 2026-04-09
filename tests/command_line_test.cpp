@@ -22,7 +22,6 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
         "-log", "1",
         "-stp", "0",
         "-mth", "0",
-        "-neigh", "1",
     };
     constexpr int argc = std::size(argv);
 
@@ -38,7 +37,6 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     EXPECT_TRUE(params.enable_logging);
     EXPECT_EQ(params.stop_criteria, 0);
     EXPECT_FALSE(params.enable_multithreading);
-    EXPECT_EQ(params.neigh, 1);
 
     EXPECT_TRUE(output.find("[INFO] Default data path:") != std::string::npos);
     EXPECT_TRUE(output.find("[INFO] Default stats path:") != std::string::npos);

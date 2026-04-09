@@ -41,7 +41,7 @@
 3. Run
 
    ```shell
-   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -neigh 0 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -max_chain_len 1024
+   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -max_chain_len 1024
    ```
 
    Parameters Instruction
@@ -57,9 +57,8 @@
      -mth [0|1]             : Enable multi-threading (default: 1)
      -exp [0|1]             : Activate experimental mode (default: 0)
      -seed [int]            : Random seed (default: 0)
-     -neigh [0|1]           : Neighbourhood exploration type: 0-Single, 1-Sequential (default: 0)
      -his_len [int]         : LAHC history length (default: 5723)
-     -max_attempts [int]    : max attempts (default: 60)
+     -max_attempts [int]    : max attempts per neighbourhood exploration step (default: 60)
      -low_margin [double]   : margin is the best upper cost for lower optimisation, >= 1.0 (default: 1.05)
      -noise_lb [double]     : lower bound of noise range for history list value (default: 0.95)
      -noise_ub [double]     : upper bound of noise range for history list value (default: 1.05)

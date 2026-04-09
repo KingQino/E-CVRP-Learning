@@ -32,9 +32,6 @@ public:
     // Common greedy phase shared by all leaders
     void greedy_descent(Individual* ind);
 
-    void light_repair(Individual* ind);
-    void moderate_repair(Individual* ind);
-
     // Shared state (points to Individual buffers after load_individual)
     Case* instance = nullptr;
     Preprocessor* preprocessor = nullptr;

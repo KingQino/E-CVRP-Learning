@@ -16,8 +16,6 @@ public:
     bool neighbourhood_explore(Individual* ind, const double& history_val) override;
     void write_operator_profile(std::ostream& os) const;
 
-    void light_perturb(Individual* ind);
-    void moderate_perturb(Individual* ind);
     void perturb(Individual* ind);
 
     int max_attempts = 0;
@@ -105,7 +103,6 @@ protected:
     /* ============================ */
     /* Strong perturbation */
     static constexpr int kNumPerturbOps = 5;
-    std::array<OpFn, kNumOps> ops_no_cost{};
     std::array<OpFn, kNumPerturbOps> perturb_ops_no_cost{};
     std::uniform_int_distribution<int> perturb_op_selector; // [0, kNumPerturbOps-1]
 
@@ -131,7 +128,7 @@ protected:
     bool perform_inter_move_no_cost(InterMemNoCostFn fn);
     bool perform_inter_move_with_empty_route_no_cost(InterMemNoCostFn fn);
 
-    // Level 2 moderate/strong perturbation operators (No-cost, no acceptance check, suitable for chain application)
+    // Strong perturbation operators (No-cost, no acceptance check, suitable for chain application)
     bool node_relocate_intra_direct(int* route, int length);
     bool node_swap_intra_direct(int* route, int length);
     bool two_opt_intra_direct(int* route, int length);
@@ -140,41 +137,6 @@ protected:
     bool two_opt_inter_head_to_head_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
     bool two_opt_inter_head_to_tail_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
     bool node_relocate_inter_with_empty_route_direct(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-
-    /* ============================ */
-    /* Light/Moderate perturbation */
-    static constexpr int kNumLightPerturbOps = 5;
-    std::array<OpFn, kNumLightPerturbOps> perturb_light_ops{};
-    std::uniform_int_distribution<int> perturb_light_op_selector; // [0, kNumLightPerturbOps-1]
-    int light_perturb_changed_routes = 0;
-
-    static constexpr int kNumModeratePerturbOps = 5;
-    std::array<OpFn, kNumModeratePerturbOps> perturb_moderate_ops{};
-    std::uniform_int_distribution<int> perturb_moderate_op_selector; // [0, kNumModeratePerturbOps-1]
-    int moderate_perturb_changed_routes = 0;
-
-    bool op_relocate_intra_light();
-    bool op_relocate_inter_light();
-    bool op_swap_intra_light();
-    bool op_swap_inter_light();
-    bool op_2opt_intra_light();
-    bool op_2opt_inter_h2h_light();
-    bool op_2opt_inter_h2t_light();
-    bool op_relocate_inter_with_empty_route_light();
-
-    bool perform_intra_move_light(IntraMemNoCostFn fn);
-    bool perform_inter_move_light(InterMemNoCostFn fn);
-    bool perform_inter_move_with_empty_route_light(InterMemNoCostFn fn);
-
-    // Level 1 light perturbation operators (with cost calculation, no acceptance check)
-    bool node_relocate_intra_light(int* route, int length);
-    bool node_swap_intra_light(int* route, int length);
-    bool two_opt_intra_light(int* route, int length);
-    bool node_relocate_inter_light(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-    bool node_swap_inter_light(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-    bool two_opt_inter_head_to_head_light(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-    bool two_opt_inter_head_to_tail_light(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
-    bool node_relocate_inter_with_empty_route_light(int* route1, int* route2, int& length1, int& length2, int& loading1, int& loading2);
 };
 
 #endif // LEADER_MIGRATING_HPP
