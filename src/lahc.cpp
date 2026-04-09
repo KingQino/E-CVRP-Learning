@@ -5,6 +5,7 @@
 #include "lahc.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 constexpr double kScoreW1 = 0.20;
@@ -14,6 +15,175 @@ constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 constexpr double kStrongRatioThreshold = 0.01;
+constexpr double kRestartRemovalFraction = 0.15;
+constexpr int kRestartMinRemovedCustomers = 4;
+constexpr int kRestartRclSize = 5;
+constexpr int kRestartAttemptLimit = 100;
+
+struct RestartInsertionCandidate {
+    int route_idx;
+    int insert_pos;
+    double delta;
+    bool create_new_route;
+};
+
+int restart_remove_count(const int total_customers) {
+    if (total_customers <= 1) return 0;
+
+    const int fractional_remove = static_cast<int>(
+        std::ceil(kRestartRemovalFraction * static_cast<double>(total_customers))
+    );
+    const int minimum_remove = std::min(kRestartMinRemovedCustomers, total_customers - 1);
+
+    return std::clamp(std::max(1, std::max(fractional_remove, minimum_remove)), 1, total_customers - 1);
+}
+
+void clear_unused_routes(Individual* ind) {
+    for (int r = ind->num_routes; r < ind->route_cap; ++r) {
+        std::fill(ind->routes[r], ind->routes[r] + ind->node_cap, 0);
+        ind->num_nodes_per_route[r] = 0;
+        ind->demand_sum_per_route[r] = 0;
+    }
+}
+
+void remove_customers_from_solution(Individual* ind, Case* instance, const std::vector<int>& removed_customers) {
+    std::vector<char> is_removed(static_cast<size_t>(instance->problem_size_), false);
+    for (const int customer : removed_customers) {
+        is_removed[static_cast<size_t>(customer)] = true;
+    }
+
+    const int depot = instance->depot_;
+    int next_route = 0;
+
+    for (int r = 0; r < ind->num_routes; ++r) {
+        const int original_length = ind->num_nodes_per_route[r];
+        int write_pos = 1;
+        int route_load = 0;
+
+        ind->routes[next_route][0] = depot;
+
+        for (int j = 1; j < original_length - 1; ++j) {
+            const int customer = ind->routes[r][j];
+            if (is_removed[static_cast<size_t>(customer)]) continue;
+
+            ind->routes[next_route][write_pos++] = customer;
+            route_load += instance->get_customer_demand_(customer);
+        }
+
+        if (write_pos == 1) continue;
+
+        ind->routes[next_route][write_pos++] = depot;
+        ind->num_nodes_per_route[next_route] = write_pos;
+        ind->demand_sum_per_route[next_route] = route_load;
+        std::fill(ind->routes[next_route] + write_pos, ind->routes[next_route] + ind->node_cap, 0);
+        ++next_route;
+    }
+
+    ind->num_routes = next_route;
+    clear_unused_routes(ind);
+}
+
+bool randomized_cheapest_feasible_reinsert(
+    Individual* ind,
+    const Case* instance,
+    std::mt19937& random_engine,
+    const int customer
+) {
+    const int demand = instance->get_customer_demand_(customer);
+    const int max_capacity = instance->max_vehicle_capa_;
+    const int depot = instance->depot_;
+
+    std::vector<RestartInsertionCandidate> candidates;
+    candidates.reserve(static_cast<size_t>(ind->num_routes) * 8U + 1U);
+
+    for (int r = 0; r < ind->num_routes; ++r) {
+        if (ind->demand_sum_per_route[r] + demand > max_capacity) continue;
+
+        const int length = ind->num_nodes_per_route[r];
+        for (int pos = 1; pos < length; ++pos) {
+            const int prev = ind->routes[r][pos - 1];
+            const int next = ind->routes[r][pos];
+            const double delta =
+                instance->distances_[prev][customer]
+                + instance->distances_[customer][next]
+                - instance->distances_[prev][next];
+
+            candidates.push_back({r, pos, delta, false});
+        }
+    }
+
+    if (ind->num_routes < ind->route_cap) {
+        const double delta = 2.0 * instance->distances_[depot][customer];
+        candidates.push_back({ind->num_routes, 1, delta, true});
+    }
+
+    if (candidates.empty()) return false;
+
+    const int rcl_size = std::min(kRestartRclSize, static_cast<int>(candidates.size()));
+    std::partial_sort(
+        candidates.begin(),
+        candidates.begin() + rcl_size,
+        candidates.end(),
+        [](const RestartInsertionCandidate& a, const RestartInsertionCandidate& b) {
+            return a.delta < b.delta;
+        }
+    );
+
+    std::uniform_int_distribution<int> pick_rcl(0, rcl_size - 1);
+    const RestartInsertionCandidate& chosen = candidates[static_cast<size_t>(pick_rcl(random_engine))];
+
+    if (chosen.create_new_route) {
+        const int r = ind->num_routes;
+        ind->routes[r][0] = depot;
+        ind->routes[r][1] = customer;
+        ind->routes[r][2] = depot;
+        std::fill(ind->routes[r] + 3, ind->routes[r] + ind->node_cap, 0);
+        ind->num_nodes_per_route[r] = 3;
+        ind->demand_sum_per_route[r] = demand;
+        ++ind->num_routes;
+        return true;
+    }
+
+    int* route = ind->routes[chosen.route_idx];
+    int& length = ind->num_nodes_per_route[chosen.route_idx];
+    for (int idx = length; idx > chosen.insert_pos; --idx) {
+        route[idx] = route[idx - 1];
+    }
+    route[chosen.insert_pos] = customer;
+    ++length;
+    ind->demand_sum_per_route[chosen.route_idx] += demand;
+    return true;
+}
+
+void perturb_restart_seed(
+    Individual* ind,
+    Case* instance,
+    const Preprocessor* preprocessor,
+    std::mt19937& random_engine
+) {
+    std::vector<int> customers = preprocessor->customer_ids_;
+    const int num_to_remove = restart_remove_count(static_cast<int>(customers.size()));
+
+    if (num_to_remove == 0) {
+        ind->lower_cost = std::numeric_limits<double>::max();
+        return;
+    }
+
+    std::shuffle(customers.begin(), customers.end(), random_engine);
+    customers.resize(static_cast<size_t>(num_to_remove));
+
+    remove_customers_from_solution(ind, instance, customers);
+    std::shuffle(customers.begin(), customers.end(), random_engine);
+
+    for (const int customer : customers) {
+        const bool inserted = randomized_cheapest_feasible_reinsert(ind, instance, random_engine, customer);
+        if (!inserted) continue;
+    }
+
+    ind->upper_cost = instance->calculate_total_dist_follower(ind->routes, ind->num_routes, ind->num_nodes_per_route);
+    ind->lower_cost = std::numeric_limits<double>::max();
+    instance->evals_ += (instance->num_customer_ + ind->num_routes) / static_cast<double>(instance->problem_size_);
+}
 }
 
 Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
@@ -42,6 +212,7 @@ Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
     prev_history_mean = 0.0;
     prev_history_std = 0.0;
     history_noise = uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub); // Noise for history list
+    restart_history_noise = uniform_real_distribution<>(1.0, preprocessor->params.noise_ub);
     restart_idx = 0;
     is_global_best_improved_from_last_cycle = false;
     is_upper_best_improved_from_last_cycle = false;
@@ -66,7 +237,76 @@ Lahc::~Lahc() {
 }
 
 void Lahc::restart_heuristic() {
-    initialize_heuristic();
+    if (global_best->upper_cost >= std::numeric_limits<double>::max() / 2.0) {
+        initialize_heuristic();
+        return;
+    }
+
+    delete current;
+    current = nullptr;
+    ++restart_idx;
+    no_full_impro_win_restart = 0L;
+    no_upper_impro_win_restart = 0L;
+    is_upper_best_improved_from_last_cycle = false;
+    restart_best_upper_cost = std::numeric_limits<double>::max();
+
+    const double base_upper_cost = global_best->upper_cost;
+    bool accepted_restart = false;
+
+    for (int attempt = 0; attempt < kRestartAttemptLimit; ++attempt) {
+        Individual candidate(*global_best);
+        candidate.lower_cost = std::numeric_limits<double>::max();
+
+        perturb_restart_seed(&candidate, instance, preprocessor, random_engine);
+
+        leader->greedy_descent(&candidate);
+        candidate.lower_cost = std::numeric_limits<double>::max();
+
+        if (candidate.upper_cost < base_upper_cost - EPSILON) {
+            current = new Individual(candidate);
+            accepted_restart = true;
+            break;
+        }
+    }
+
+    if (!accepted_restart) {
+        vector<vector<int>> routes = initializer->routes_constructor_with_split();
+        current = new Individual(instance, preprocessor, routes, instance->compute_total_distance(routes),
+            instance->compute_demand_sum_per_route(routes));
+        routes.clear();
+        routes.shrink_to_fit();
+        leader->greedy_descent(current);
+    }
+
+    for (int i = 0; i < history_length; i++) {
+        history_list[i] = current->upper_cost * restart_history_noise(random_engine);
+    }
+
+    follower->run(current);
+
+    if (current->lower_cost < global_best->lower_cost) {
+        *global_best = *current;
+        no_full_impro_win_restart = 0L;
+        is_global_best_improved_from_last_cycle = true;
+    }
+
+    if (current->upper_cost < global_best_upper_cost) {
+        global_best_upper_cost = current->upper_cost;
+    }
+    restart_best_upper_cost = current->upper_cost;
+    is_upper_best_improved_from_last_cycle = true;
+
+    iter = 0L;
+    idle_iter = 0L;
+    ratio_successful_moves = 1.0;
+    cv = 0.0;
+    drift = 0.0;
+    score = 0.0;
+    std_ratio = 1.0;
+    history_std_baseline = 0.0;
+    prev_history_mean = 0.0;
+    prev_history_std = 0.0;
+    num_successful_moves_per_history = static_cast<double>(history_length);
 }
 
 void Lahc::initialize_heuristic() {
@@ -210,7 +450,9 @@ void Lahc::run_heuristic() {
             no_upper_impro_win_restart = 0L;
             is_upper_best_improved_from_last_cycle = true;
         }
-        global_best_upper_cost = std::min(global_best_upper_cost, candidate_cost);
+        if (candidate_cost < global_best_upper_cost - EPSILON) {
+            global_best_upper_cost = candidate_cost;
+        }
 
         // idle judgement and counting
         idle_iter = candidate_cost >= current_cost ? idle_iter + 1 : 0;
@@ -262,6 +504,9 @@ double Lahc::run() {
     prev_history_mean = 0.0;
     prev_history_std = 0.0;
     restart_best_upper_cost = std::numeric_limits<double>::max();
+    global_best_upper_cost = std::numeric_limits<double>::max();
+    global_best->lower_cost = std::numeric_limits<double>::max();
+    global_best->upper_cost = std::numeric_limits<double>::max();
     prof_leader_greedy_sec = 0.0;
     prof_leader_neigh_sec = 0.0;
     prof_follower_run_sec = 0.0;

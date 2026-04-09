@@ -33,6 +33,7 @@ public:
     double global_best_upper_cost;              // The best upper-level cost found so far
     std::unique_ptr<Individual> global_best;    // Global best solution found so far
     std::uniform_real_distribution<> history_noise; // history list initialisation noise
+    std::uniform_real_distribution<> restart_history_noise; // restart history list initialisation noise
     int restart_idx;                            // Current restart index (1-based for logging)
 
     // calculated monitoring indicators
