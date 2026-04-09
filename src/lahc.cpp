@@ -86,6 +86,10 @@ Lahc::~Lahc() {
     delete current;
 }
 
+void Lahc::restart_heuristic() {
+    initialize_heuristic();
+}
+
 void Lahc::initialize_heuristic() {
     delete current;
     ++restart_idx;
@@ -340,13 +344,21 @@ double Lahc::run() {
     switch (stop_criteria) {
         case 0:
             while (!stop_criteria_max_evals()) {
-                initialize_heuristic();
+                if (restart_idx == 0) {
+                    initialize_heuristic();
+                } else {
+                    restart_heuristic();
+                }
                 run_heuristic();
             }
             break;
         case 1:
             while (!stop_criteria_max_exec_time(duration)) {
-                initialize_heuristic();
+                if (restart_idx == 0) {
+                    initialize_heuristic();
+                } else {
+                    restart_heuristic();
+                }
                 run_heuristic();
                 duration = std::chrono::high_resolution_clock::now() - start;
             }

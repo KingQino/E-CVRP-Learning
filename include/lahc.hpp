@@ -69,6 +69,7 @@ public:
     ~Lahc() override;
     double run() override;
     void initialize_heuristic() override;
+    void restart_heuristic();
     void run_heuristic() override;
     void open_log_for_evolution() override;
     void close_log_for_evolution() override;
