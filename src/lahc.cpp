@@ -242,6 +242,12 @@ void Lahc::restart_heuristic() {
         return;
     }
 
+    const double previous_restart_end_upper = restart_idx > 0
+        ? restart_best_upper_cost
+        : std::numeric_limits<double>::quiet_NaN();
+    const double global_best_lower_before = global_best->lower_cost;
+    const double global_best_upper_before = global_best_upper_cost;
+
     delete current;
     current = nullptr;
     ++restart_idx;
@@ -252,22 +258,53 @@ void Lahc::restart_heuristic() {
 
     const double base_upper_cost = global_best->upper_cost;
     bool accepted_restart = false;
+    int attempts_used = 0;
+    int accepted_attempt = -1;
+    double sampled_best_upper = std::numeric_limits<double>::max();
 
     for (int attempt = 0; attempt < kRestartAttemptLimit; ++attempt) {
         Individual candidate(*global_best);
         candidate.lower_cost = std::numeric_limits<double>::max();
 
         perturb_restart_seed(&candidate, instance, preprocessor, random_engine);
+        const double upper_after_perturb = candidate.upper_cost;
+        const int routes_after_perturb = candidate.num_routes;
 
         leader->greedy_descent(&candidate);
         candidate.lower_cost = std::numeric_limits<double>::max();
+        const double upper_after_greedy = candidate.upper_cost;
+        const int routes_after_greedy = candidate.num_routes;
+        sampled_best_upper = std::min(sampled_best_upper, candidate.upper_cost);
+        attempts_used = attempt + 1;
+        const bool accepted = candidate.upper_cost < base_upper_cost - EPSILON;
 
-        if (candidate.upper_cost < base_upper_cost - EPSILON) {
+        if (enable_logging) {
+            write_restart_attempt_log_row(
+                attempt + 1,
+                base_upper_cost,
+                global_best_upper_before,
+                upper_after_perturb,
+                upper_after_greedy,
+                upper_after_greedy - base_upper_cost,
+                routes_after_perturb,
+                routes_after_greedy,
+                accepted
+            );
+        }
+
+        if (accepted) {
             current = new Individual(candidate);
             accepted_restart = true;
+            accepted_attempt = attempt + 1;
             break;
         }
     }
+
+    const double sampled_best_delta_base = sampled_best_upper < std::numeric_limits<double>::max() / 2.0
+        ? sampled_best_upper - base_upper_cost
+        : std::numeric_limits<double>::quiet_NaN();
+
+    const std::string restart_source = accepted_restart ? "elite_accept" : "fallback_random";
 
     if (!accepted_restart) {
         vector<vector<int>> routes = initializer->routes_constructor_with_split();
@@ -283,6 +320,28 @@ void Lahc::restart_heuristic() {
     }
 
     follower->run(current);
+
+    const bool lower_improved_on_entry = current->lower_cost < global_best_lower_before - EPSILON;
+    const bool upper_improved_on_entry = current->upper_cost < global_best_upper_before - EPSILON;
+
+    if (enable_logging) {
+        write_restart_log_row(
+            restart_source,
+            base_upper_cost,
+            global_best_upper_before,
+            previous_restart_end_upper,
+            kRestartAttemptLimit,
+            attempts_used,
+            accepted_attempt,
+            sampled_best_upper,
+            sampled_best_delta_base,
+            current->upper_cost,
+            current->lower_cost,
+            current->num_routes,
+            lower_improved_on_entry,
+            upper_improved_on_entry
+        );
+    }
 
     if (current->lower_cost < global_best->lower_cost) {
         *global_best = *current;
@@ -310,6 +369,9 @@ void Lahc::restart_heuristic() {
 }
 
 void Lahc::initialize_heuristic() {
+    const double global_best_lower_before = global_best->lower_cost;
+    const double global_best_upper_before = global_best_upper_cost;
+
     delete current;
     ++restart_idx;
     no_full_impro_win_restart = 0L;
@@ -342,6 +404,28 @@ void Lahc::initialize_heuristic() {
         ++prof_follower_run_calls;
     } else {
         follower->run(current);
+    }
+
+    const bool lower_improved_on_entry = current->lower_cost < global_best_lower_before - EPSILON;
+    const bool upper_improved_on_entry = current->upper_cost < global_best_upper_before - EPSILON;
+
+    if (enable_logging) {
+        write_restart_log_row(
+            "init",
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::quiet_NaN(),
+            0,
+            0,
+            -1,
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::quiet_NaN(),
+            current->upper_cost,
+            current->lower_cost,
+            current->num_routes,
+            lower_improved_on_entry,
+            upper_improved_on_entry
+        );
     }
 
     if (current->lower_cost < global_best->lower_cost) {
@@ -589,12 +673,26 @@ void Lahc::open_log_for_evolution() {
     const string file_name = "evols." + instance->instance_name_ + ".csv";
     log_evolution.open(directory / file_name);
     log_evolution << "restart,iter_global,global_best,min,max,mean,std,ratio_moves,no_full_impro_win_restart,no_upper_impro_win_restart,restart_best_upper_cost,std_ratio,cv,drift,score,evals,time\n";
+
+    const string restart_file_name = "restarts." + instance->instance_name_ + ".csv";
+    log_restart.open(directory / restart_file_name);
+    log_restart << "restart,restart_source,base_upper_accept,global_best_upper_so_far,prev_restart_end_upper,attempt_limit,attempts_used,accepted_attempt,sampled_best_upper,sampled_best_delta_base,restart_entry_upper,restart_entry_lower,restart_entry_routes,lower_improved_on_entry,upper_improved_on_entry,evals,time\n";
+
+    const string restart_attempt_file_name = "restart_attempts." + instance->instance_name_ + ".csv";
+    log_restart_attempt.open(directory / restart_attempt_file_name);
+    log_restart_attempt << "restart,attempt,base_upper_accept,global_best_upper_so_far,upper_after_perturb,upper_after_greedy,delta_vs_base_upper,routes_after_perturb,routes_after_greedy,accepted,evals,time\n";
 }
 
 void Lahc::close_log_for_evolution() {
     log_evolution << oss_row_evol.str();
     oss_row_evol.clear();
     log_evolution.close();
+    if (log_restart.is_open()) {
+        log_restart.close();
+    }
+    if (log_restart_attempt.is_open()) {
+        log_restart_attempt.close();
+    }
 }
 
 void Lahc::flush_row_into_evol_log() {
@@ -699,4 +797,124 @@ void Lahc::save_log_for_profile() const {
     leader->write_operator_profile(log_profile);
 
     log_profile.close();
+}
+
+void Lahc::write_restart_log_row(
+    const std::string& restart_source,
+    const double base_upper_accept,
+    const double global_best_upper_so_far,
+    const double prev_restart_end_upper,
+    const int attempt_limit,
+    const int attempts_used,
+    const int accepted_attempt,
+    const double sampled_best_upper,
+    const double sampled_best_delta_base,
+    const double restart_entry_upper,
+    const double restart_entry_lower,
+    const int restart_entry_routes,
+    const bool lower_improved_on_entry,
+    const bool upper_improved_on_entry
+) {
+    if (!log_restart.is_open()) return;
+    const double elapsed_sec = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - start).count();
+
+    auto write_value = [&](const double value) {
+        if (std::isnan(value)) {
+            log_restart << "nan";
+            return;
+        }
+
+        if (std::isinf(value)) {
+            log_restart << (value > 0.0 ? "inf" : "-inf");
+            return;
+        }
+
+        if (std::abs(value) > 1e6) {
+            log_restart << std::scientific << std::setprecision(3) << value;
+        } else {
+            log_restart << std::fixed << std::setprecision(3) << value;
+        }
+        log_restart << std::defaultfloat;
+    };
+
+    log_restart << restart_idx << ","
+                << restart_source << ",";
+    write_value(base_upper_accept);
+    log_restart << ",";
+    write_value(global_best_upper_so_far);
+    log_restart << ",";
+    write_value(prev_restart_end_upper);
+    log_restart << ","
+                << attempt_limit << ","
+                << attempts_used << ","
+                << accepted_attempt << ",";
+    write_value(sampled_best_upper);
+    log_restart << ",";
+    write_value(sampled_best_delta_base);
+    log_restart << ",";
+    write_value(restart_entry_upper);
+    log_restart << ",";
+    write_value(restart_entry_lower);
+    log_restart << ","
+                << restart_entry_routes << ","
+                << (lower_improved_on_entry ? 1 : 0) << ","
+                << (upper_improved_on_entry ? 1 : 0) << ","
+                << std::fixed << std::setprecision(2) << instance->get_evals() << ","
+                << elapsed_sec
+                << "\n";
+    log_restart << std::defaultfloat;
+}
+
+void Lahc::write_restart_attempt_log_row(
+    const int attempt,
+    const double base_upper_accept,
+    const double global_best_upper_so_far,
+    const double upper_after_perturb,
+    const double upper_after_greedy,
+    const double delta_vs_base_upper,
+    const int routes_after_perturb,
+    const int routes_after_greedy,
+    const bool accepted
+) {
+    if (!log_restart_attempt.is_open()) return;
+    const double elapsed_sec = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - start).count();
+
+    auto write_value = [&](const double value) {
+        if (std::isnan(value)) {
+            log_restart_attempt << "nan";
+            return;
+        }
+
+        if (std::isinf(value)) {
+            log_restart_attempt << (value > 0.0 ? "inf" : "-inf");
+            return;
+        }
+
+        if (std::abs(value) > 1e6) {
+            log_restart_attempt << std::scientific << std::setprecision(3) << value;
+        } else {
+            log_restart_attempt << std::fixed << std::setprecision(3) << value;
+        }
+        log_restart_attempt << std::defaultfloat;
+    };
+
+    log_restart_attempt << restart_idx << ","
+                        << attempt << ",";
+    write_value(base_upper_accept);
+    log_restart_attempt << ",";
+    write_value(global_best_upper_so_far);
+    log_restart_attempt << ",";
+    write_value(upper_after_perturb);
+    log_restart_attempt << ",";
+    write_value(upper_after_greedy);
+    log_restart_attempt << ",";
+    write_value(delta_vs_base_upper);
+    log_restart_attempt << ","
+                        << routes_after_perturb << ","
+                        << routes_after_greedy << ","
+                        << (accepted ? 1 : 0) << ","
+                        << std::fixed << std::setprecision(2) << instance->get_evals() << ","
+                        << elapsed_sec
+                        << "\n";
+    log_restart_attempt << std::defaultfloat;
 }

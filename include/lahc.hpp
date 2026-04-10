@@ -50,6 +50,8 @@ public:
     bool is_upper_best_improved_from_last_cycle; // Whether the restart-best upper cost improved since the last logged history boundary
     double restart_best_upper_cost;             // The best upper-level cost found within the current restart
 
+    std::ofstream log_restart;                  // Restart-level diagnostics log
+    std::ofstream log_restart_attempt;          // Restart-attempt diagnostics log
 
     // Lightweight timing instrumentation (active when logging is enabled)
     double prof_leader_greedy_sec;
@@ -74,6 +76,33 @@ public:
     void flush_row_into_evol_log() override;
     void save_log_for_solution() override;
     void save_log_for_profile() const;
+    void write_restart_log_row(
+        const std::string& restart_source,
+        double base_upper_accept,
+        double global_best_upper_so_far,
+        double prev_restart_end_upper,
+        int attempt_limit,
+        int attempts_used,
+        int accepted_attempt,
+        double sampled_best_upper,
+        double sampled_best_delta_base,
+        double restart_entry_upper,
+        double restart_entry_lower,
+        int restart_entry_routes,
+        bool lower_improved_on_entry,
+        bool upper_improved_on_entry
+    );
+    void write_restart_attempt_log_row(
+        int attempt,
+        double base_upper_accept,
+        double global_best_upper_so_far,
+        double upper_after_perturb,
+        double upper_after_greedy,
+        double delta_vs_base_upper,
+        int routes_after_perturb,
+        int routes_after_greedy,
+        bool accepted
+    );
 
 };
 
