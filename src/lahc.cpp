@@ -38,15 +38,15 @@ int restart_remove_count(const int total_customers) {
     return std::clamp(std::max(1, std::max(fractional_remove, minimum_remove)), 1, total_customers - 1);
 }
 
-void clear_unused_routes(Individual* ind) {
+void clear_unused_routes(const Individual* ind) {
     for (int r = ind->num_routes; r < ind->route_cap; ++r) {
-        std::fill(ind->routes[r], ind->routes[r] + ind->node_cap, 0);
+        std::fill_n(ind->routes[r], ind->node_cap, 0);
         ind->num_nodes_per_route[r] = 0;
         ind->demand_sum_per_route[r] = 0;
     }
 }
 
-void remove_customers_from_solution(Individual* ind, Case* instance, const std::vector<int>& removed_customers) {
+void remove_customers_from_solution(Individual* ind, const Case* instance, const std::vector<int>& removed_customers) {
     std::vector<char> is_removed(static_cast<size_t>(instance->problem_size_), false);
     for (const int customer : removed_customers) {
         is_removed[static_cast<size_t>(customer)] = true;
