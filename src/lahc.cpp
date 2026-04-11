@@ -18,7 +18,7 @@ constexpr double kStrongRatioThreshold = 0.01;
 constexpr double kRestartRemovalFraction = 0.15;
 constexpr int kRestartMinRemovedCustomers = 4;
 constexpr int kRestartRclSize = 5;
-constexpr int kRestartAttemptLimit = 100;
+constexpr int kRestartAttemptLimit = 20;
 
 struct RestartInsertionCandidate {
     int route_idx;
@@ -292,7 +292,7 @@ void perturb_restart_seed(
         if (!inserted) continue;
     }
 
-    relocate_customers_to_empty_routes(ind, instance, random_engine);
+    // relocate_customers_to_empty_routes(ind, instance, random_engine);
 
     ind->upper_cost = instance->calculate_total_dist_follower(ind->routes, ind->num_routes, ind->num_nodes_per_route);
     ind->lower_cost = std::numeric_limits<double>::max();
