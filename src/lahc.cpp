@@ -15,9 +15,6 @@ constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 constexpr double kStrongRatioThreshold = 0.01;
-constexpr double kRestartRemovalFraction = 0.15;
-constexpr int kRestartMinRemovedCustomers = 4;
-constexpr int kRestartRclSize = 5;
 constexpr int kRestartAttemptLimit = 20;
 
 struct RestartInsertionCandidate {
@@ -27,13 +24,17 @@ struct RestartInsertionCandidate {
     bool create_new_route;
 };
 
-int restart_remove_count(const int total_customers) {
+int restart_remove_count(
+    const int total_customers,
+    const double restart_removal_fraction,
+    const int restart_min_removed_customers
+) {
     if (total_customers <= 1) return 0;
 
     const int fractional_remove = static_cast<int>(
-        std::ceil(kRestartRemovalFraction * static_cast<double>(total_customers))
+        std::ceil(restart_removal_fraction * static_cast<double>(total_customers))
     );
-    const int minimum_remove = std::min(kRestartMinRemovedCustomers, total_customers - 1);
+    const int minimum_remove = std::min(restart_min_removed_customers, total_customers - 1);
 
     return std::clamp(std::max(1, std::max(fractional_remove, minimum_remove)), 1, total_customers - 1);
 }
@@ -87,7 +88,8 @@ bool randomized_cheapest_feasible_reinsert(
     Individual* ind,
     const Case* instance,
     std::mt19937& random_engine,
-    const int customer
+    const int customer,
+    const int restart_rcl_size
 ) {
     const int demand = instance->get_customer_demand_(customer);
     const int max_capacity = instance->max_vehicle_capa_;
@@ -119,7 +121,7 @@ bool randomized_cheapest_feasible_reinsert(
 
     if (candidates.empty()) return false;
 
-    const int rcl_size = std::min(kRestartRclSize, static_cast<int>(candidates.size()));
+    const int rcl_size = std::min(restart_rcl_size, static_cast<int>(candidates.size()));
     std::partial_sort(
         candidates.begin(),
         candidates.begin() + rcl_size,
@@ -274,7 +276,11 @@ void perturb_restart_seed(
     std::mt19937& random_engine
 ) {
     std::vector<int> customers = preprocessor->customer_ids_;
-    const int num_to_remove = restart_remove_count(static_cast<int>(customers.size()));
+    const int num_to_remove = restart_remove_count(
+        static_cast<int>(customers.size()),
+        preprocessor->params.restart_removal_fraction,
+        preprocessor->params.restart_min_removed_customers
+    );
 
     if (num_to_remove == 0) {
         ind->lower_cost = std::numeric_limits<double>::max();
@@ -288,7 +294,13 @@ void perturb_restart_seed(
     std::shuffle(customers.begin(), customers.end(), random_engine);
 
     for (const int customer : customers) {
-        const bool inserted = randomized_cheapest_feasible_reinsert(ind, instance, random_engine, customer);
+        const bool inserted = randomized_cheapest_feasible_reinsert(
+            ind,
+            instance,
+            random_engine,
+            customer,
+            preprocessor->params.restart_rcl_size
+        );
         if (!inserted) continue;
     }
 

@@ -22,6 +22,9 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
         "-log", "1",
         "-stp", "0",
         "-mth", "0",
+        "-restart_rm_frac", "0.125",
+        "-restart_min_rm", "3",
+        "-restart_rcl", "8",
     };
     constexpr int argc = std::size(argv);
 
@@ -37,6 +40,9 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     EXPECT_TRUE(params.enable_logging);
     EXPECT_EQ(params.stop_criteria, 0);
     EXPECT_FALSE(params.enable_multithreading);
+    EXPECT_DOUBLE_EQ(params.restart_removal_fraction, 0.125);
+    EXPECT_EQ(params.restart_min_removed_customers, 3);
+    EXPECT_EQ(params.restart_rcl_size, 8);
 
     EXPECT_TRUE(output.find("[INFO] Default data path:") != std::string::npos);
     EXPECT_TRUE(output.find("[INFO] Default stats path:") != std::string::npos);

@@ -31,6 +31,9 @@ struct Parameters {
     double low_opt_trigger_margin;      // LAHC/SHSCS: margin to trigger lower-level optimisation, >= 1.0
     double noise_lb;                    // LAHC: The lower bound of noise range for history list value
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
+    double restart_removal_fraction;    // LAHC restart: fraction of customers removed during elite restart perturbation
+    int restart_min_removed_customers;  // LAHC restart: minimum number of removed customers during elite restart perturbation
+    int restart_rcl_size;               // LAHC restart: restricted candidate list size for randomized cheapest reinsertion
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
     // Constructor: Initializes default values
@@ -49,6 +52,9 @@ struct Parameters {
         low_opt_trigger_margin = 1.05;   // Relative cost margin (≥ 1.0) within which the candidate solution must fall to trigger lower-level optimisation
         noise_lb = 0.95;
         noise_ub = 1.05;
+        restart_removal_fraction = 0.15;
+        restart_min_removed_customers = 4;
+        restart_rcl_size = 5;
         max_chain_length = 1024;
     }
 };

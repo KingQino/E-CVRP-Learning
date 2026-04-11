@@ -61,6 +61,9 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.low_opt_trigger_margin = get_double("low_margin", params.low_opt_trigger_margin);
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
+        params.restart_removal_fraction = get_double("restart_rm_frac", params.restart_removal_fraction);
+        params.restart_min_removed_customers = get_int("restart_min_rm", params.restart_min_removed_customers);
+        params.restart_rcl_size = get_int("restart_rcl", params.restart_rcl_size);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
@@ -90,6 +93,9 @@ void CommandLine::display_help() {
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
+              << "  -restart_rm_frac [double]    : LAHC restart removal fraction for elite restart perturbation (default: 0.15)\n"
+              << "  -restart_min_rm [int]        : LAHC restart minimum removed customers for elite restart perturbation (default: 4)\n"
+              << "  -restart_rcl [int]           : LAHC restart restricted candidate list size for randomized cheapest reinsertion (default: 5)\n"
               << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
