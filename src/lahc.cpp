@@ -155,6 +155,118 @@ bool randomized_cheapest_feasible_reinsert(
     return true;
 }
 
+int count_restart_relocatable_customers(const Individual* ind, const int source_route_limit) {
+    int relocatable_customers = 0;
+    for (int r = 0; r < source_route_limit; ++r) {
+        relocatable_customers += std::max(0, ind->num_nodes_per_route[r] - 3);
+    }
+    return relocatable_customers;
+}
+
+bool relocate_customers_to_empty_routes(
+    Individual* ind,
+    const Case* instance,
+    std::mt19937& random_engine
+) {
+    if (ind->num_routes >= ind->route_cap) return false;
+
+    const int source_route_limit = ind->num_routes;
+    int relocatable_customers = count_restart_relocatable_customers(ind, source_route_limit);
+    if (relocatable_customers <= 0) return false;
+
+    const int requested_empty_routes = static_cast<int>(std::ceil(0.10 * static_cast<double>(source_route_limit)));
+    const int target_empty_routes = std::min(
+        {requested_empty_routes, ind->route_cap - ind->num_routes, relocatable_customers}
+    );
+    if (target_empty_routes <= 0) return false;
+
+    struct RestartRelocationCandidate {
+        int route_idx;
+        int pos;
+        int customer;
+        int demand;
+    };
+
+    const int depot = instance->depot_;
+    const int max_capacity = instance->max_vehicle_capa_;
+    bool moved_any = false;
+
+    for (int opened = 0; opened < target_empty_routes; ++opened) {
+        relocatable_customers = count_restart_relocatable_customers(ind, source_route_limit);
+        const int remaining_empty_routes = target_empty_routes - opened - 1;
+        const int max_move_count = std::min(3, relocatable_customers - remaining_empty_routes);
+        if (max_move_count <= 0) break;
+
+        std::uniform_int_distribution<int> pick_move_count(1, max_move_count);
+        const int requested_move_count = pick_move_count(random_engine);
+
+        const int new_route_idx = ind->num_routes;
+        int* new_route = ind->routes[new_route_idx];
+        new_route[0] = depot;
+        new_route[1] = depot;
+        std::fill(new_route + 2, new_route + ind->node_cap, 0);
+
+        int new_length = 2;
+        int new_load = 0;
+        int moved_count = 0;
+
+        while (moved_count < requested_move_count) {
+            std::vector<RestartRelocationCandidate> candidates;
+            candidates.reserve(static_cast<size_t>(source_route_limit) * 4U);
+
+            for (int r = 0; r < source_route_limit; ++r) {
+                const int length = ind->num_nodes_per_route[r];
+                if (length <= 3) continue;
+
+                int* route = ind->routes[r];
+                for (int pos = 1; pos < length - 1; ++pos) {
+                    const int customer = route[pos];
+                    const int demand = instance->get_customer_demand_(customer);
+                    if (new_load + demand > max_capacity) continue;
+                    candidates.push_back({r, pos, customer, demand});
+                }
+            }
+
+            if (candidates.empty()) break;
+
+            std::uniform_int_distribution<int> pick_candidate(0, static_cast<int>(candidates.size()) - 1);
+            const RestartRelocationCandidate& chosen = candidates[static_cast<size_t>(pick_candidate(random_engine))];
+
+            int* source_route = ind->routes[chosen.route_idx];
+            int& source_length = ind->num_nodes_per_route[chosen.route_idx];
+            int& source_load = ind->demand_sum_per_route[chosen.route_idx];
+
+            for (int pos = chosen.pos; pos < source_length - 1; ++pos) {
+                source_route[pos] = source_route[pos + 1];
+            }
+            --source_length;
+            std::fill(source_route + source_length, source_route + ind->node_cap, 0);
+            source_load -= chosen.demand;
+
+            new_route[new_length - 1] = chosen.customer;
+            new_route[new_length] = depot;
+            ++new_length;
+            new_load += chosen.demand;
+            ++moved_count;
+        }
+
+        if (moved_count == 0) {
+            std::fill_n(new_route, ind->node_cap, 0);
+            ind->num_nodes_per_route[new_route_idx] = 0;
+            ind->demand_sum_per_route[new_route_idx] = 0;
+            break;
+        }
+
+        std::fill(new_route + new_length, new_route + ind->node_cap, 0);
+        ind->num_nodes_per_route[new_route_idx] = new_length;
+        ind->demand_sum_per_route[new_route_idx] = new_load;
+        ++ind->num_routes;
+        moved_any = true;
+    }
+
+    return moved_any;
+}
+
 void perturb_restart_seed(
     Individual* ind,
     Case* instance,
@@ -179,6 +291,8 @@ void perturb_restart_seed(
         const bool inserted = randomized_cheapest_feasible_reinsert(ind, instance, random_engine, customer);
         if (!inserted) continue;
     }
+
+    relocate_customers_to_empty_routes(ind, instance, random_engine);
 
     ind->upper_cost = instance->calculate_total_dist_follower(ind->routes, ind->num_routes, ind->num_nodes_per_route);
     ind->lower_cost = std::numeric_limits<double>::max();
