@@ -25,6 +25,7 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
         "-restart_rm_frac", "0.125",
         "-restart_min_rm", "3",
         "-restart_rcl", "8",
+        "-restart_attempts", "30",
     };
     constexpr int argc = std::size(argv);
 
@@ -43,6 +44,7 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     EXPECT_DOUBLE_EQ(params.restart_removal_fraction, 0.125);
     EXPECT_EQ(params.restart_min_removed_customers, 3);
     EXPECT_EQ(params.restart_rcl_size, 8);
+    EXPECT_EQ(params.restart_attempt_limit, 30);
 
     EXPECT_TRUE(output.find("[INFO] Default data path:") != std::string::npos);
     EXPECT_TRUE(output.find("[INFO] Default stats path:") != std::string::npos);

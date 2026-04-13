@@ -15,7 +15,6 @@ constexpr double kScoreW4 = 0.25;
 constexpr double kScoreIdleCap = 20.0;
 constexpr double kScoreDriftCap = 0.01;
 constexpr double kStrongRatioThreshold = 0.01;
-constexpr int kRestartAttemptLimit = 20;
 
 struct RestartInsertionCandidate {
     int route_idx;
@@ -383,12 +382,13 @@ void Lahc::restart_heuristic() {
     restart_best_upper_cost = std::numeric_limits<double>::max();
 
     const double base_upper_cost = global_best->upper_cost;
+    const int restart_attempt_limit = std::max(1, preprocessor->params.restart_attempt_limit);
     bool accepted_restart = false;
     int attempts_used = 0;
     int accepted_attempt = -1;
     double sampled_best_upper = std::numeric_limits<double>::max();
 
-    for (int attempt = 0; attempt < kRestartAttemptLimit; ++attempt) {
+    for (int attempt = 0; attempt < restart_attempt_limit; ++attempt) {
         Individual candidate(*global_best);
         candidate.lower_cost = std::numeric_limits<double>::max();
 
@@ -456,7 +456,7 @@ void Lahc::restart_heuristic() {
             base_upper_cost,
             global_best_upper_before,
             previous_restart_end_upper,
-            kRestartAttemptLimit,
+            restart_attempt_limit,
             attempts_used,
             accepted_attempt,
             sampled_best_upper,

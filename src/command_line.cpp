@@ -64,6 +64,7 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.restart_removal_fraction = get_double("restart_rm_frac", params.restart_removal_fraction);
         params.restart_min_removed_customers = get_int("restart_min_rm", params.restart_min_removed_customers);
         params.restart_rcl_size = get_int("restart_rcl", params.restart_rcl_size);
+        params.restart_attempt_limit = get_int("restart_attempts", params.restart_attempt_limit);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
@@ -96,6 +97,7 @@ void CommandLine::display_help() {
               << "  -restart_rm_frac [double]    : LAHC restart removal fraction for elite restart perturbation (default: 0.15)\n"
               << "  -restart_min_rm [int]        : LAHC restart minimum removed customers for elite restart perturbation (default: 4)\n"
               << "  -restart_rcl [int]           : LAHC restart restricted candidate list size for randomized cheapest reinsertion (default: 5)\n"
+              << "  -restart_attempts [int]      : LAHC restart elite-sampling attempt limit before fallback-random (default: 20)\n"
               << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }

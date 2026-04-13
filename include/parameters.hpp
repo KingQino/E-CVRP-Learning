@@ -34,6 +34,7 @@ struct Parameters {
     double restart_removal_fraction;    // LAHC restart: fraction of customers removed during elite restart perturbation
     int restart_min_removed_customers;  // LAHC restart: minimum number of removed customers during elite restart perturbation
     int restart_rcl_size;               // LAHC restart: restricted candidate list size for randomized cheapest reinsertion
+    int restart_attempt_limit;          // LAHC restart: max elite-restart sampling attempts before fallback-random
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
     // Constructor: Initializes default values
@@ -55,6 +56,7 @@ struct Parameters {
         restart_removal_fraction = 0.15;
         restart_min_removed_customers = 4;
         restart_rcl_size = 5;
+        restart_attempt_limit = 20;
         max_chain_length = 1024;
     }
 };
