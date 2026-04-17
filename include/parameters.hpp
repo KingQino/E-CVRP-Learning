@@ -10,7 +10,7 @@
 
 using namespace std;
 
-enum class Algorithm { CBMA, LAHC, SHSCS };
+enum class Algorithm { CBMA, LAHC, SHSCS, BASINSEARCH };
 
 struct Parameters {
     // Running parameters
@@ -33,6 +33,24 @@ struct Parameters {
     double noise_ub;                    // LAHC: The upper bound of noise range for history list value
     int max_chain_length;               // SHSCS: Maximum chain length for Luby sequence
 
+    // BasinSearch parameters
+    double basin_start_deviation;       // BasinSearch: initial record-deviation acceptance gap
+    double basin_decay;                 // BasinSearch: adaptive weight decay
+    double basin_score_accepted;        // BasinSearch: score for accepted solution
+    double basin_score_improved;        // BasinSearch: score for improving solution
+    double basin_score_global_best;     // BasinSearch: score for new best upper solution
+    double basin_min_destroy_ratio;     // BasinSearch: minimum relative destroy size
+    double basin_max_destroy_ratio;     // BasinSearch: maximum relative destroy size
+    int basin_min_destroy_abs;          // BasinSearch: minimum absolute destroy size
+    int basin_max_destroy_abs;          // BasinSearch: maximum absolute destroy size
+    double basin_geo_destroy_rand_factor;     // BasinSearch: geo destroy bias
+    double basin_history_destroy_rand_factor; // BasinSearch: history destroy bias
+    double basin_repair_rand_factor;    // BasinSearch: randomized regret repair factor
+    int basin_idle_limit;               // BasinSearch: exploration idle limit per cycle
+    int basin_num_candidates;           // BasinSearch: number of promising basin candidates returned per cycle
+    double basin_guided_restart_probability; // BasinSearch: probability of guided restart after the first cycle
+    double basin_diversity_threshold;   // BasinSearch: maximum edge-overlap similarity allowed to skip incumbent basin
+
     // Constructor: Initializes default values
     Parameters() :
             algorithm(Algorithm::LAHC),
@@ -50,6 +68,23 @@ struct Parameters {
         noise_lb = 0.95;
         noise_ub = 1.05;
         max_chain_length = 1024;
+
+        basin_start_deviation = 0.0167;
+        basin_decay = 0.99;
+        basin_score_accepted = 2.0;
+        basin_score_improved = 4.0;
+        basin_score_global_best = 10.0;
+        basin_min_destroy_ratio = 0.10;
+        basin_max_destroy_ratio = 0.40;
+        basin_min_destroy_abs = 10;
+        basin_max_destroy_abs = 180;
+        basin_geo_destroy_rand_factor = 5.0;
+        basin_history_destroy_rand_factor = 5.0;
+        basin_repair_rand_factor = 1.5;
+        basin_idle_limit = 50;
+        basin_num_candidates = 5;
+        basin_guided_restart_probability = 0.80;
+        basin_diversity_threshold = 0.85;
     }
 };
 

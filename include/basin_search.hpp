@@ -1,0 +1,196 @@
+//
+// Created by Codex on 15/04/2026.
+//
+
+#ifndef BASIN_SEARCH_HPP
+#define BASIN_SEARCH_HPP
+
+#include "case.hpp"
+#include "initializer.hpp"
+#include "leader_single.hpp"
+#include "follower.hpp"
+#include "individual.hpp"
+#include "heuristic_interface.hpp"
+#include "stats_interface.hpp"
+
+#include <array>
+#include <memory>
+
+class BasinSearch final : public HeuristicInterface, public StatsInterface {
+public:
+    bool enable_logging;
+    int stop_criteria;
+
+    long iter_global;
+    long cycle_idx;
+    long guided_restart_count;
+    long random_restart_count;
+
+    long explore_iter;
+    long explore_idle_iter;
+    long lahc_iter;
+    long lahc_idle_iter;
+    long explore_total_iters;
+    long lahc_total_iters;
+
+    long history_length;
+    double num_successful_moves_per_history;
+    double ratio_successful_moves;
+    double low_opt_trigger_margin;
+    vector<double> history_list;
+
+    std::unique_ptr<Individual> current;
+    std::unique_ptr<Individual> candidate;
+    std::unique_ptr<Individual> global_best_upper;
+    std::unique_ptr<Individual> global_best_lower;
+    std::unique_ptr<Individual> incumbent_basin_rep;
+
+    Initializer* initializer;
+    LeaderSingle* leader;
+    Follower* follower;
+
+    BasinSearch(int seed, Case* instance, Preprocessor* preprocessor);
+    ~BasinSearch() override;
+
+    double run() override;
+    void initialize_heuristic() override;
+    void run_heuristic() override;
+
+    void open_log_for_evolution() override;
+    void close_log_for_evolution() override;
+    void flush_row_into_evol_log() override;
+    void save_log_for_solution() override;
+    void save_log_for_profile() const;
+
+private:
+    struct WorkingSolution {
+        vector<vector<int>> routes;
+        vector<int> route_demands;
+        vector<int> removed_customers;
+    };
+
+    struct BasinCandidate {
+        std::unique_ptr<Individual> solution;
+        bool follower_checked;
+        long discovery_iter;
+        double similarity_to_incumbent;
+
+        BasinCandidate(Case* instance, Preprocessor* preprocessor);
+        BasinCandidate(BasinCandidate&&) noexcept = default;
+        BasinCandidate& operator=(BasinCandidate&&) noexcept = default;
+        BasinCandidate(const BasinCandidate&) = delete;
+        BasinCandidate& operator=(const BasinCandidate&) = delete;
+    };
+
+    enum class DestroyMethod : int { Random = 0, Geo = 1, History = 2 };
+    enum class RepairMethod : int { Regret2 = 0, Regret2Randomized = 1 };
+
+    static constexpr int kNumDestroyMethods = 3;
+    static constexpr int kNumRepairMethods = 2;
+    static constexpr double kPoolDuplicateSimilarityThreshold = 0.98;
+
+    static inline constexpr std::array<const char*, kNumDestroyMethods> kDestroyLabels = {
+        "random_destroy",
+        "geo_destroy",
+        "history_destroy"
+    };
+    static inline constexpr std::array<const char*, kNumRepairMethods> kRepairLabels = {
+        "regret2",
+        "regret2_randomized"
+    };
+
+    double start_deviation;
+    double adaptive_decay;
+    double adaptive_score_accepted;
+    double adaptive_score_improved;
+    double adaptive_score_global_best;
+    double min_destroy_ratio;
+    double max_destroy_ratio;
+    int min_destroy_abs;
+    int max_destroy_abs;
+    double geo_destroy_rand_factor;
+    double history_destroy_rand_factor;
+    double repair_rand_factor;
+
+    int explore_idle_limit;
+    int promising_candidate_count;
+    double guided_restart_probability;
+    double diversity_similarity_threshold;
+
+    std::uniform_real_distribution<> history_noise;
+
+    std::array<double, kNumDestroyMethods> destroy_weights;
+    std::array<double, kNumRepairMethods> repair_weights;
+    std::array<long, kNumDestroyMethods> destroy_calls;
+    std::array<long, kNumRepairMethods> repair_calls;
+    std::array<long, kNumDestroyMethods> destroy_successes;
+    std::array<long, kNumRepairMethods> repair_successes;
+    std::array<double, kNumDestroyMethods> destroy_time_sec;
+    std::array<double, kNumRepairMethods> repair_time_sec;
+
+    std::vector<std::vector<double>> best_arc_cost;
+    std::vector<BasinCandidate> promising_candidates;
+
+    double stage_best_upper_cost;
+    bool has_incumbent_basin_rep;
+    int last_destroy_idx;
+    int last_repair_idx;
+    string last_seed_label;
+    int last_candidate_count;
+    double last_selected_upper_cost;
+    double last_selected_lower_cost;
+    double last_basin_upper_cost;
+    double last_basin_lower_cost;
+    double last_similarity_to_incumbent;
+
+    double prof_seed_sec;
+    double prof_leader_greedy_sec;
+    double prof_lahc_neigh_sec;
+    double prof_follower_run_sec;
+    double prof_follower_refine_sec;
+    long prof_lahc_neigh_calls;
+    long prof_follower_run_calls;
+
+    void reset_adaptive_state();
+    void prepare_random_seed(Individual* seed_solution) const;
+    void prepare_guided_seed(Individual* seed_solution) const;
+    void refresh_duration();
+    [[nodiscard]] bool within_global_budget();
+    void run_follower_and_update(Individual* ind);
+    void update_global_bests(const Individual& ind, bool follower_checked);
+
+    void export_working_solution(const Individual* ind, WorkingSolution& work) const;
+    void load_working_solution(Individual* ind, const WorkingSolution& work) const;
+
+    int calc_destroy_count();
+    void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers) const;
+
+    void destroy_random(WorkingSolution& work);
+    void destroy_geo(WorkingSolution& work);
+    void destroy_history(WorkingSolution& work);
+    void apply_destroy(WorkingSolution& work, DestroyMethod method);
+
+    [[nodiscard]] bool find_best_insertion(const vector<int>& route, int customer, int& best_pos, double& best_delta) const;
+    [[nodiscard]] double route_cost_for_new_customer(int customer) const;
+    void insert_customer(WorkingSolution& work, int route_idx, int customer, int insert_pos) const;
+    bool repair_regret2(WorkingSolution& work, double randomized_factor);
+    bool apply_repair(WorkingSolution& work, RepairMethod method);
+
+    [[nodiscard]] int roulette_wheel_selection(const double* weights, int count);
+    [[nodiscard]] double calc_score(bool accepted, bool improved, bool new_best_upper) const;
+    [[nodiscard]] double acceptance_deviation() const;
+    [[nodiscard]] bool should_accept(double candidate_upper) const;
+    void update_arc_history(const Individual& ind);
+
+    static bool candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs);
+    void consider_promising_candidate(const Individual& ind, bool follower_checked);
+    [[nodiscard]] BasinCandidate* select_basin_candidate();
+
+    [[nodiscard]] std::vector<uint64_t> build_upper_edge_signature(const Individual& ind) const;
+    [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
+
+    void run_alns_stage(const Individual& seed_solution);
+    void run_lahc_stage(const Individual& seed_solution);
+};
+
+#endif // BASIN_SEARCH_HPP

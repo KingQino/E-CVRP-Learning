@@ -12,6 +12,7 @@
 #include "stats_interface.hpp"
 #include "lahc.hpp"
 #include "shscs.hpp"
+#include "basin_search.hpp"
 
 namespace fs = std::filesystem;
 
@@ -48,6 +49,18 @@ void run_algorithm(const int run, const Parameters* params, const int seed, vect
             }
 
             delete shscs;
+            break;
+        }
+        case Algorithm::BASINSEARCH: {
+            const auto basin_search = new BasinSearch(seed, instance, preprocessor);
+            const double final_cost = basin_search->run();
+
+            #pragma omp critical
+            {
+                perf_of_trials[run - 1] = final_cost;
+            }
+
+            delete basin_search;
             break;
         }
         default: {;

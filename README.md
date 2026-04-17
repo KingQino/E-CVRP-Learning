@@ -41,7 +41,7 @@
 3. Run
 
    ```shell
-   ./Run -alg lahc -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -neigh 0 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -max_chain_len 1024
+   ./Run -alg basinsearch -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -basin_start_dev 0.0167 -basin_idle 50 -basin_candidates 5 -basin_guided_prob 0.80 -basin_diversity 0.85
    ```
 
    Parameters Instruction
@@ -50,20 +50,35 @@
    /* ===============================================================================*/
    Usage: ./Run [options]
    Options:
-     -alg [enum]            : Algorithm name (e.g., Lahc)
+     -alg [enum]            : Algorithm name (e.g., Lahc, Shscs, BasinSearch)
      -ins [filename]        : Problem instance filename
      -log [0|1]             : Enable logging (default: 0)
      -stp [0|1]             : Stopping criteria, 0: max-evals, 1: max-time (default: 0)
      -mth [0|1]             : Enable multi-threading (default: 1)
      -exp [0|1]             : Activate experimental mode (default: 0)
      -seed [int]            : Random seed (default: 0)
-     -neigh [0|1]           : Neighbourhood exploration type: 0-Single, 1-Sequential (default: 0)
      -his_len [int]         : LAHC history length (default: 5723)
      -max_attempts [int]    : max attempts (default: 60)
      -low_margin [double]   : margin is the best upper cost for lower optimisation, >= 1.0 (default: 1.05)
      -noise_lb [double]     : lower bound of noise range for history list value (default: 0.95)
      -noise_ub [double]     : upper bound of noise range for history list value (default: 1.05)
      -max_chain_len [int]   : LAHC maximum chain length for Luby sequence in SHCS (default: 1024)
+     -basin_start_dev [double] : BasinSearch initial record-deviation gap (default: 0.0167)
+     -basin_decay [double]  : BasinSearch adaptive-weight decay (default: 0.99)
+     -basin_score_acc [double] : BasinSearch score for accepted solutions (default: 2.0)
+     -basin_score_imp [double] : BasinSearch score for improving solutions (default: 4.0)
+     -basin_score_best [double] : BasinSearch score for new best upper solutions (default: 10.0)
+     -basin_min_destroy_ratio [double] : BasinSearch minimum relative destroy size (default: 0.10)
+     -basin_max_destroy_ratio [double] : BasinSearch maximum relative destroy size (default: 0.40)
+     -basin_min_destroy_abs [int] : BasinSearch minimum absolute destroy size (default: 10)
+     -basin_max_destroy_abs [int] : BasinSearch maximum absolute destroy size (default: 50)
+     -basin_geo_bias [double] : BasinSearch geo destroy bias (default: 5.0)
+     -basin_hist_bias [double] : BasinSearch history destroy bias (default: 5.0)
+     -basin_repair_bias [double] : BasinSearch randomized regret factor (default: 1.5)
+     -basin_idle [int]      : BasinSearch exploration idle limit per cycle (default: 50)
+     -basin_candidates [int]: BasinSearch promising basin candidates returned per cycle (default: 5)
+     -basin_guided_prob [double] : BasinSearch guided restart probability (default: 0.80)
+     -basin_diversity [double]   : BasinSearch incumbent-similarity threshold (default: 0.85)
    /* ===============================================================================*/
    ```
 
@@ -112,6 +127,7 @@
 
   - `HeuristicInterface`: Abstract class defining the structure for **heuristic algorithms**, it holds the unified __stop critria__ for the algorithms.
   - `Lahc`: Bilevel late acceptance hill climbing
+  - `BasinSearch`: Hybrid controller that uses short-budget adaptive ruin-and-recreate exploration for cross-basin search and LAHC for basin-level intensification
 - Statistical Analysis Layer
 
   - `StatsInterface`: Provides methods for **tracking algorithm performance**, recording iteration details, and analyzing convergence.
@@ -207,6 +223,12 @@
 
 
 ## Script
+
+- Benchmark runs
+
+  - Max-evals benchmark: `./stats/[Algorithm]/benchmark_max_evals.sh`
+  - Max-time benchmark: `./stats/[Algorithm]/benchmark_max_time.sh`
+  - Supported algorithm folders: `LAHC`, `SHSCS`, `BASINSEARCH`
 
 - Update statistical results - `./stats/[Algorithm]/update_all_stats.sh`
 
@@ -344,6 +366,12 @@
   
   rm -f "$output_file"
   ```
+
+- Per-run logs
+
+  - Evolution trace: `stats/[Algorithm]/[Instance]/[Seed]/evols.[Instance].csv`
+  - Final solution: `stats/[Algorithm]/[Instance]/[Seed]/solution.[Instance].txt`
+  - Lightweight profile: `stats/[Algorithm]/[Instance]/[Seed]/profile.[Instance].txt`
 
 
 

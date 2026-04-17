@@ -5,14 +5,17 @@
 #include "gtest/gtest.h"
 #include "case.hpp"
 
+#include <filesystem>
+
 using namespace ::testing;
+namespace fs = std::filesystem;
 
 class CaseTest : public ::testing::Test {
 protected:
     void SetUp() override {
         const std::string file_name_ = "E-n29-k4-s7.evrp";
-        const std::string kDataPath = "../data";  // 根据你实际路径调整
-        instance = new Case(kDataPath, file_name_);
+        const fs::path kDataPath = fs::path(__FILE__).parent_path().parent_path() / "data";
+        instance = new Case(kDataPath.string(), file_name_);
     }
 
     void TearDown() override {

@@ -53,6 +53,8 @@ set(DEPENDENCIES
         src/lahc.cpp
         include/shscs.hpp
         src/shscs.cpp
+        include/basin_search.hpp
+        src/basin_search.cpp
         include/follower.hpp
         src/follower.cpp
         include/leader.hpp
