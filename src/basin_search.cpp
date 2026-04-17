@@ -1231,6 +1231,30 @@ void BasinSearch::run_heuristic() {
     }
 
     if (within_global_budget()) {
+        const double selected_upper_before_greedy = selected_candidate->solution->upper_cost;
+        if (enable_logging) {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            leader->greedy_descent(selected_candidate->solution.get());
+            prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        } else {
+            leader->greedy_descent(selected_candidate->solution.get());
+        }
+
+        selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
+        update_global_bests(*selected_candidate->solution, false);
+
+        last_selected_upper_cost = selected_candidate->solution->upper_cost;
+        last_selected_lower_cost = selected_candidate->solution->lower_cost;
+
+        if (enable_logging) {
+            log_event("cycle", 0L, "candidate_greedy",
+                      selected_candidate->solution->upper_cost,
+                      selected_candidate->solution->lower_cost,
+                      selected_upper_before_greedy,
+                      selected_candidate->solution->upper_cost,
+                      "selected_candidate");
+        }
+
         run_lahc_stage(*selected_candidate->solution);
     }
 
