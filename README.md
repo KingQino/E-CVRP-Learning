@@ -369,7 +369,10 @@
 
 - Per-run logs
 
-  - Evolution trace: `stats/[Algorithm]/[Instance]/[Seed]/evols.[Instance].csv`
+  - Cycle summary: `stats/[Algorithm]/[Instance]/[Seed]/cycle_summary.csv`
+  - ALNS trace: `stats/[Algorithm]/[Instance]/[Seed]/explore_trace.[Instance].csv`
+  - LAHC trace: `stats/[Algorithm]/[Instance]/[Seed]/lahc_trace.[Instance].csv`
+  - Key events: `stats/[Algorithm]/[Instance]/[Seed]/events.csv`
   - Final solution: `stats/[Algorithm]/[Instance]/[Seed]/solution.[Instance].txt`
   - Lightweight profile: `stats/[Algorithm]/[Instance]/[Seed]/profile.[Instance].txt`
 

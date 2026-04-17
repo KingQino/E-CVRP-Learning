@@ -136,6 +136,7 @@ private:
     int last_destroy_idx;
     int last_repair_idx;
     string last_seed_label;
+    string last_candidate_selection_mode;
     int last_candidate_count;
     double last_selected_upper_cost;
     double last_selected_lower_cost;
@@ -150,6 +151,10 @@ private:
     double prof_follower_refine_sec;
     long prof_lahc_neigh_calls;
     long prof_follower_run_calls;
+
+    std::ofstream log_explore_trace;
+    std::ofstream log_lahc_trace;
+    std::ofstream log_events;
 
     void reset_adaptive_state();
     void prepare_random_seed(Individual* seed_solution) const;
@@ -185,6 +190,27 @@ private:
     static bool candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs);
     void consider_promising_candidate(const Individual& ind, bool follower_checked);
     [[nodiscard]] BasinCandidate* select_basin_candidate();
+
+    static void write_csv_cost(std::ostream& os, double value);
+    void log_event(const char* phase,
+                   long phase_iter,
+                   const char* event,
+                   double upper_cost,
+                   double lower_cost,
+                   double value1,
+                   double value2,
+                   const std::string& detail);
+    void log_explore_iteration(long removed_count,
+                               bool candidate_built,
+                               double candidate_upper_before_ls,
+                               double candidate_upper_after_ls,
+                               bool accepted,
+                               bool improved,
+                               bool new_best_upper);
+    void log_lahc_window(long window_id,
+                         long window_size,
+                         long window_moves,
+                         long window_follower_runs);
 
     [[nodiscard]] std::vector<uint64_t> build_upper_edge_signature(const Individual& ind) const;
     [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
