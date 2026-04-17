@@ -161,12 +161,15 @@ void BasinSearch::run_follower_and_update(Individual* ind) {
     update_global_bests(*ind, true);
 }
 
-void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
+void BasinSearch::construct_random_seed(Individual* seed_solution) const {
     const vector<vector<int>> routes = initializer->routes_constructor_with_split();
     seed_solution->load_routes(routes,
                                instance->compute_total_distance(routes),
                                instance->compute_demand_sum_per_route(routes));
+}
 
+void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
+    construct_random_seed(seed_solution);
     leader->sweep_descent(seed_solution);
 }
 
@@ -180,7 +183,7 @@ void BasinSearch::initialize_heuristic() {
     if (cycle_idx == 1L) {
         last_seed_label = "init_random";
         ++random_restart_count;
-        prepare_random_seed(current.get());
+        construct_random_seed(current.get());
         update_global_bests(*current, false);
         if (enable_logging) {
             log_event("init", 0L, "restart_seeded",
@@ -1145,6 +1148,69 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
 }
 
 void BasinSearch::run_heuristic() {
+    if (cycle_idx == 1L) {
+        explore_iter = 0L;
+        explore_idle_iter = 0L;
+        last_candidate_count = 1;
+        last_candidate_selection_mode = "bootstrap";
+        last_similarity_to_incumbent = std::numeric_limits<double>::quiet_NaN();
+        last_selected_upper_cost = current->upper_cost;
+        last_selected_lower_cost = current->lower_cost;
+        last_basin_upper_cost = current->upper_cost;
+        last_basin_lower_cost = current->lower_cost;
+
+        if (within_global_budget()) {
+            const double bootstrap_upper_before = current->upper_cost;
+            if (enable_logging) {
+                const auto t0 = std::chrono::high_resolution_clock::now();
+                leader->greedy_descent(current.get());
+                prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+            } else {
+                leader->greedy_descent(current.get());
+            }
+
+            update_global_bests(*current, false);
+            last_selected_upper_cost = current->upper_cost;
+            last_selected_lower_cost = current->lower_cost;
+            last_basin_upper_cost = current->upper_cost;
+            last_basin_lower_cost = current->lower_cost;
+
+            if (enable_logging) {
+                log_event("cycle", 0L, "bootstrap_greedy",
+                          current->upper_cost,
+                          current->lower_cost,
+                          bootstrap_upper_before,
+                          current->upper_cost,
+                          "cycle1_skip_alns");
+            }
+        }
+
+        if (enable_logging) {
+            log_event("cycle", 0L, "candidate_selected",
+                      last_selected_upper_cost,
+                      last_selected_lower_cost,
+                      static_cast<double>(last_candidate_count),
+                      last_similarity_to_incumbent,
+                      last_candidate_selection_mode);
+        }
+
+        if (within_global_budget()) {
+            run_lahc_stage(*current);
+        }
+
+        if (enable_logging) {
+            log_event("cycle", 0L, "cycle_end",
+                      last_basin_upper_cost,
+                      last_basin_lower_cost,
+                      global_best_upper->upper_cost,
+                      global_best_lower->lower_cost,
+                      last_seed_label);
+            refresh_duration();
+            flush_row_into_evol_log();
+        }
+        return;
+    }
+
     run_alns_stage(*current);
 
     last_candidate_count = static_cast<int>(promising_candidates.size());

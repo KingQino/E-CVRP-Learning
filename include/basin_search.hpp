@@ -157,6 +157,7 @@ private:
     std::ofstream log_events;
 
     void reset_adaptive_state();
+    void construct_random_seed(Individual* seed_solution) const;
     void prepare_random_seed(Individual* seed_solution) const;
     void prepare_guided_seed(Individual* seed_solution) const;
     void refresh_duration();
