@@ -1090,12 +1090,12 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
             run_follower_and_update(current.get());
             ++window_follower_runs;
             if (enable_logging) {
-                log_event("lahc", lahc_iter, "follower_triggered",
-                          current->upper_cost,
-                          current->lower_cost,
-                          global_best_upper->upper_cost,
-                          global_best_lower->lower_cost,
-                          "trigger_margin");
+                // log_event("lahc", lahc_iter, "follower_triggered",
+                //           current->upper_cost,
+                //           current->lower_cost,
+                //           global_best_upper->upper_cost,
+                //           global_best_lower->lower_cost,
+                //           "trigger_margin");
                 if (global_best_lower->lower_cost < prev_global_best_lower - EPSILON) {
                     log_event("lahc", lahc_iter, "global_best_lower",
                               current->upper_cost,
