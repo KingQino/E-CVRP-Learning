@@ -14,9 +14,17 @@ namespace fs = std::filesystem;
 
 BasinSearch::BasinCandidate::BasinCandidate(Case* instance, Preprocessor* preprocessor)
     : solution(std::make_unique<Individual>(instance, preprocessor)),
+      signature(),
       follower_checked(false),
       discovery_iter(0L),
-      similarity_to_incumbent(0.0) {
+      max_similarity_to_archive(0.0) {
+}
+
+BasinSearch::ExploredBasinRep::ExploredBasinRep(Case* instance, Preprocessor* preprocessor)
+    : solution(std::make_unique<Individual>(instance, preprocessor)),
+      signature(),
+      follower_checked(false),
+      completion_cycle(0L) {
 }
 
 BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preprocessor)
@@ -46,11 +54,8 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     candidate = std::make_unique<Individual>(instance, preprocessor);
     global_best_upper = std::make_unique<Individual>(instance, preprocessor);
     global_best_lower = std::make_unique<Individual>(instance, preprocessor);
-    incumbent_basin_rep = std::make_unique<Individual>(instance, preprocessor);
     global_best_upper->upper_cost = std::numeric_limits<double>::max();
     global_best_lower->upper_cost = std::numeric_limits<double>::max();
-    incumbent_basin_rep->upper_cost = std::numeric_limits<double>::max();
-    has_incumbent_basin_rep = false;
 
     initializer = new Initializer(random_engine, instance, preprocessor);
     leader = new LeaderSingle(random_engine, instance, preprocessor);
@@ -89,7 +94,7 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     last_selected_lower_cost = std::numeric_limits<double>::quiet_NaN();
     last_basin_upper_cost = std::numeric_limits<double>::quiet_NaN();
     last_basin_lower_cost = std::numeric_limits<double>::quiet_NaN();
-    last_similarity_to_incumbent = std::numeric_limits<double>::quiet_NaN();
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
 
     prof_seed_sec = 0.0;
     prof_leader_greedy_sec = 0.0;
@@ -743,29 +748,38 @@ void BasinSearch::update_arc_history(const Individual& ind) {
     }
 }
 
-bool BasinSearch::candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs) {
-    if (lhs.solution->upper_cost < rhs.solution->upper_cost - EPSILON) return true;
-    if (lhs.solution->upper_cost > rhs.solution->upper_cost + EPSILON) return false;
+bool BasinSearch::solution_is_better(const Individual& lhs, const bool lhs_checked,
+                                     const Individual& rhs, const bool rhs_checked) {
+    if (lhs.upper_cost < rhs.upper_cost - EPSILON) return true;
+    if (lhs.upper_cost > rhs.upper_cost + EPSILON) return false;
 
-    if (lhs.follower_checked && rhs.follower_checked) {
-        if (lhs.solution->lower_cost < rhs.solution->lower_cost - EPSILON) return true;
-        if (lhs.solution->lower_cost > rhs.solution->lower_cost + EPSILON) return false;
+    if (lhs_checked && rhs_checked) {
+        if (lhs.lower_cost < rhs.lower_cost - EPSILON) return true;
+        if (lhs.lower_cost > rhs.lower_cost + EPSILON) return false;
     }
 
+    return false;
+}
+
+bool BasinSearch::candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs) {
+    if (solution_is_better(*lhs.solution, lhs.follower_checked, *rhs.solution, rhs.follower_checked)) return true;
+    if (solution_is_better(*rhs.solution, rhs.follower_checked, *lhs.solution, lhs.follower_checked)) return false;
     return lhs.discovery_iter < rhs.discovery_iter;
 }
 
 void BasinSearch::consider_promising_candidate(const Individual& ind, const bool follower_checked) {
     BasinCandidate fresh(instance, preprocessor);
     *fresh.solution = ind;
+    fresh.signature = build_upper_edge_signature(ind);
     fresh.follower_checked = follower_checked;
     fresh.discovery_iter = iter_global;
 
     for (auto& existing : promising_candidates) {
-        const double similarity = calc_edge_similarity(*fresh.solution, *existing.solution);
+        const double similarity = calc_signature_similarity(fresh.signature, existing.signature);
         if (similarity >= kPoolDuplicateSimilarityThreshold - EPSILON) {
             if (candidate_is_better(fresh, existing)) {
                 *existing.solution = *fresh.solution;
+                existing.signature = fresh.signature;
                 existing.follower_checked = fresh.follower_checked;
                 existing.discovery_iter = fresh.discovery_iter;
             }
@@ -781,34 +795,68 @@ void BasinSearch::consider_promising_candidate(const Individual& ind, const bool
     }
 }
 
+void BasinSearch::update_explored_basin_archive(const Individual& ind, const bool follower_checked) {
+    ExploredBasinRep fresh(instance, preprocessor);
+    *fresh.solution = ind;
+    fresh.signature = build_upper_edge_signature(ind);
+    fresh.follower_checked = follower_checked;
+    fresh.completion_cycle = cycle_idx;
+
+    for (auto it = explored_basin_archive.begin(); it != explored_basin_archive.end(); ++it) {
+        const double similarity = calc_signature_similarity(fresh.signature, it->signature);
+        if (similarity >= diversity_similarity_threshold - EPSILON) {
+            if (solution_is_better(*fresh.solution, fresh.follower_checked, *it->solution, it->follower_checked)) {
+                *it->solution = *fresh.solution;
+                it->signature = fresh.signature;
+                it->follower_checked = fresh.follower_checked;
+            }
+            it->completion_cycle = cycle_idx;
+
+            ExploredBasinRep refreshed(std::move(*it));
+            explored_basin_archive.erase(it);
+            explored_basin_archive.push_back(std::move(refreshed));
+            return;
+        }
+    }
+
+    if (static_cast<int>(explored_basin_archive.size()) >= kExploredBasinArchiveSize) {
+        explored_basin_archive.erase(explored_basin_archive.begin());
+    }
+    explored_basin_archive.push_back(std::move(fresh));
+}
+
 BasinSearch::BasinCandidate* BasinSearch::select_basin_candidate() {
     if (promising_candidates.empty()) return nullptr;
 
     std::sort(promising_candidates.begin(), promising_candidates.end(), candidate_is_better);
 
-    if (!has_incumbent_basin_rep) {
-        last_similarity_to_incumbent = std::numeric_limits<double>::quiet_NaN();
+    if (explored_basin_archive.empty()) {
+        last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
         last_candidate_selection_mode = "best_upper";
         return &promising_candidates.front();
     }
 
     for (auto& basin_candidate : promising_candidates) {
-        basin_candidate.similarity_to_incumbent =
-            calc_edge_similarity(*basin_candidate.solution, *incumbent_basin_rep);
+        double max_similarity = 0.0;
+        for (const auto& explored_basin : explored_basin_archive) {
+            max_similarity = std::max(max_similarity,
+                                      calc_signature_similarity(basin_candidate.signature, explored_basin.signature));
+        }
+        basin_candidate.max_similarity_to_archive = max_similarity;
     }
 
     auto diverse_it = std::find_if(promising_candidates.begin(), promising_candidates.end(),
         [&](const BasinCandidate& basin_candidate) {
-            return basin_candidate.similarity_to_incumbent < diversity_similarity_threshold - EPSILON;
+            return basin_candidate.max_similarity_to_archive < diversity_similarity_threshold - EPSILON;
         });
 
     if (diverse_it != promising_candidates.end()) {
-        last_similarity_to_incumbent = diverse_it->similarity_to_incumbent;
+        last_archive_similarity = diverse_it->max_similarity_to_archive;
         last_candidate_selection_mode = "diverse";
         return &(*diverse_it);
     }
 
-    last_similarity_to_incumbent = promising_candidates.front().similarity_to_incumbent;
+    last_archive_similarity = promising_candidates.front().max_similarity_to_archive;
     last_candidate_selection_mode = "fallback_front";
     return &promising_candidates.front();
 }
@@ -833,10 +881,8 @@ std::vector<uint64_t> BasinSearch::build_upper_edge_signature(const Individual& 
     return signature;
 }
 
-double BasinSearch::calc_edge_similarity(const Individual& lhs, const Individual& rhs) const {
-    const std::vector<uint64_t> lhs_sig = build_upper_edge_signature(lhs);
-    const std::vector<uint64_t> rhs_sig = build_upper_edge_signature(rhs);
-
+double BasinSearch::calc_signature_similarity(const std::vector<uint64_t>& lhs_sig,
+                                              const std::vector<uint64_t>& rhs_sig) {
     if (lhs_sig.empty() && rhs_sig.empty()) return 1.0;
 
     size_t intersection = 0;
@@ -856,6 +902,11 @@ double BasinSearch::calc_edge_similarity(const Individual& lhs, const Individual
 
     const size_t union_size = lhs_sig.size() + rhs_sig.size() - intersection;
     return union_size == 0 ? 1.0 : static_cast<double>(intersection) / static_cast<double>(union_size);
+}
+
+double BasinSearch::calc_edge_similarity(const Individual& lhs, const Individual& rhs) const {
+    return calc_signature_similarity(build_upper_edge_signature(lhs),
+                                     build_upper_edge_signature(rhs));
 }
 
 void BasinSearch::run_alns_stage(const Individual& seed_solution) {
@@ -1090,12 +1141,6 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
             run_follower_and_update(current.get());
             ++window_follower_runs;
             if (enable_logging) {
-                // log_event("lahc", lahc_iter, "follower_triggered",
-                //           current->upper_cost,
-                //           current->lower_cost,
-                //           global_best_upper->upper_cost,
-                //           global_best_lower->lower_cost,
-                //           "trigger_margin");
                 if (global_best_lower->lower_cost < prev_global_best_lower - EPSILON) {
                     log_event("lahc", lahc_iter, "global_best_lower",
                               current->upper_cost,
@@ -1117,8 +1162,7 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
         within_budget = within_global_budget();
     }
 
-    *incumbent_basin_rep = *basin_best;
-    has_incumbent_basin_rep = true;
+    update_explored_basin_archive(*basin_best, basin_best_is_checked);
 
     last_basin_upper_cost = basin_best->upper_cost;
     last_basin_lower_cost = basin_best->lower_cost;
@@ -1153,7 +1197,7 @@ void BasinSearch::run_heuristic() {
         explore_idle_iter = 0L;
         last_candidate_count = 1;
         last_candidate_selection_mode = "bootstrap";
-        last_similarity_to_incumbent = std::numeric_limits<double>::quiet_NaN();
+        last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
         last_selected_upper_cost = current->upper_cost;
         last_selected_lower_cost = current->lower_cost;
         last_basin_upper_cost = current->upper_cost;
@@ -1190,7 +1234,7 @@ void BasinSearch::run_heuristic() {
                       last_selected_upper_cost,
                       last_selected_lower_cost,
                       static_cast<double>(last_candidate_count),
-                      last_similarity_to_incumbent,
+                      last_archive_similarity,
                       last_candidate_selection_mode);
         }
 
@@ -1226,7 +1270,7 @@ void BasinSearch::run_heuristic() {
                   last_selected_upper_cost,
                   last_selected_lower_cost,
                   static_cast<double>(last_candidate_count),
-                  last_similarity_to_incumbent,
+                  last_archive_similarity,
                   last_candidate_selection_mode);
     }
 
@@ -1286,6 +1330,8 @@ double BasinSearch::run() {
     prof_follower_refine_sec = 0.0;
     prof_lahc_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
+    explored_basin_archive.clear();
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
 
     if (enable_logging) {
         open_log_for_evolution();
@@ -1331,7 +1377,7 @@ void BasinSearch::open_log_for_evolution() {
     const string file_name = "cycle_summary.csv";
     log_evolution.open(directory / file_name);
     log_evolution << "cycle,seed,iter_global,explore_iters,lahc_iters,candidates,global_best_lower,global_best_upper,"
-                     "selected_upper,selected_lower,basin_upper,basin_lower,similarity,ratio_moves,evals,time\n";
+                     "selected_upper,selected_lower,basin_upper,basin_lower,archive_similarity,ratio_moves,evals,time\n";
 
     const string explore_trace_name = "explore_trace." + instance->instance_name_ + ".csv";
     log_explore_trace.open(directory / explore_trace_name);
@@ -1380,7 +1426,7 @@ void BasinSearch::flush_row_into_evol_log() {
     oss_row_evol << ",";
     write_csv_cost(oss_row_evol, last_basin_lower_cost);
     oss_row_evol << ",";
-    write_csv_cost(oss_row_evol, last_similarity_to_incumbent);
+    write_csv_cost(oss_row_evol, last_archive_similarity);
     oss_row_evol << ","
                  << std::fixed << std::setprecision(6) << ratio_successful_moves << ","
                  << std::fixed << std::setprecision(2) << instance->get_evals() << ","
@@ -1435,6 +1481,7 @@ void BasinSearch::save_log_for_profile() const {
     log_profile << "best_upper_cost=" << std::fixed << std::setprecision(6) << global_best_upper->upper_cost << "\n";
     log_profile << "best_lower_cost=" << std::fixed << std::setprecision(6) << global_best_lower->lower_cost << "\n";
     log_profile << "diversity_threshold=" << std::fixed << std::setprecision(6) << diversity_similarity_threshold << "\n";
+    log_profile << "explored_basin_archive_size=" << kExploredBasinArchiveSize << "\n";
     log_profile << "\n";
 
     auto write_component_row = [&](const char* label, const double time_sec, const long calls) {

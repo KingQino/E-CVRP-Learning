@@ -43,7 +43,6 @@ public:
     std::unique_ptr<Individual> candidate;
     std::unique_ptr<Individual> global_best_upper;
     std::unique_ptr<Individual> global_best_lower;
-    std::unique_ptr<Individual> incumbent_basin_rep;
 
     Initializer* initializer;
     LeaderSingle* leader;
@@ -71,9 +70,10 @@ private:
 
     struct BasinCandidate {
         std::unique_ptr<Individual> solution;
+        std::vector<uint64_t> signature;
         bool follower_checked;
         long discovery_iter;
-        double similarity_to_incumbent;
+        double max_similarity_to_archive;
 
         BasinCandidate(Case* instance, Preprocessor* preprocessor);
         BasinCandidate(BasinCandidate&&) noexcept = default;
@@ -82,12 +82,26 @@ private:
         BasinCandidate& operator=(const BasinCandidate&) = delete;
     };
 
+    struct ExploredBasinRep {
+        std::unique_ptr<Individual> solution;
+        std::vector<uint64_t> signature;
+        bool follower_checked;
+        long completion_cycle;
+
+        ExploredBasinRep(Case* instance, Preprocessor* preprocessor);
+        ExploredBasinRep(ExploredBasinRep&&) noexcept = default;
+        ExploredBasinRep& operator=(ExploredBasinRep&&) noexcept = default;
+        ExploredBasinRep(const ExploredBasinRep&) = delete;
+        ExploredBasinRep& operator=(const ExploredBasinRep&) = delete;
+    };
+
     enum class DestroyMethod : int { Random = 0, Geo = 1, History = 2 };
     enum class RepairMethod : int { Regret2 = 0, Regret2Randomized = 1 };
 
     static constexpr int kNumDestroyMethods = 3;
     static constexpr int kNumRepairMethods = 2;
-    static constexpr double kPoolDuplicateSimilarityThreshold = 0.98;
+    static constexpr double kPoolDuplicateSimilarityThreshold = 0.90;
+    static constexpr int kExploredBasinArchiveSize = 5;
 
     static inline constexpr std::array<const char*, kNumDestroyMethods> kDestroyLabels = {
         "random_destroy",
@@ -130,9 +144,9 @@ private:
 
     std::vector<std::vector<double>> best_arc_cost;
     std::vector<BasinCandidate> promising_candidates;
+    std::vector<ExploredBasinRep> explored_basin_archive;
 
     double stage_best_upper_cost;
-    bool has_incumbent_basin_rep;
     int last_destroy_idx;
     int last_repair_idx;
     string last_seed_label;
@@ -142,7 +156,7 @@ private:
     double last_selected_lower_cost;
     double last_basin_upper_cost;
     double last_basin_lower_cost;
-    double last_similarity_to_incumbent;
+    double last_archive_similarity;
 
     double prof_seed_sec;
     double prof_leader_greedy_sec;
@@ -188,8 +202,11 @@ private:
     [[nodiscard]] bool should_accept(double candidate_upper) const;
     void update_arc_history(const Individual& ind);
 
+    static bool solution_is_better(const Individual& lhs, bool lhs_checked,
+                                   const Individual& rhs, bool rhs_checked);
     static bool candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs);
     void consider_promising_candidate(const Individual& ind, bool follower_checked);
+    void update_explored_basin_archive(const Individual& ind, bool follower_checked);
     [[nodiscard]] BasinCandidate* select_basin_candidate();
 
     static void write_csv_cost(std::ostream& os, double value);
@@ -214,6 +231,8 @@ private:
                          long window_follower_runs);
 
     [[nodiscard]] std::vector<uint64_t> build_upper_edge_signature(const Individual& ind) const;
+    [[nodiscard]] static double calc_signature_similarity(const std::vector<uint64_t>& lhs_sig,
+                                                          const std::vector<uint64_t>& rhs_sig);
     [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
 
     void run_alns_stage(const Individual& seed_solution);
