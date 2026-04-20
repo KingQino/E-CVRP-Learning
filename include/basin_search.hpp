@@ -130,6 +130,9 @@ private:
     int promising_candidate_count;
     double guided_restart_probability;
     double diversity_similarity_threshold;
+    int bootstrap_seed_pool_size;
+    int bootstrap_idle_rounds;
+    double bootstrap_budget_share;
 
     std::uniform_real_distribution<> history_noise;
 
@@ -176,6 +179,8 @@ private:
     void prepare_guided_seed(Individual* seed_solution) const;
     void refresh_duration();
     [[nodiscard]] bool within_global_budget();
+    void run_recorded_sweep_descent(Individual* ind);
+    void run_recorded_greedy_descent(Individual* ind);
     void run_follower_and_update(Individual* ind);
     void update_global_bests(const Individual& ind, bool follower_checked);
 
@@ -205,6 +210,12 @@ private:
     static bool solution_is_better(const Individual& lhs, bool lhs_checked,
                                    const Individual& rhs, bool rhs_checked);
     static bool candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs);
+    void consider_candidate_in_pool(std::vector<BasinCandidate>& pool,
+                                    const Individual& ind,
+                                    bool follower_checked,
+                                    int max_pool_size,
+                                    double duplicate_similarity_threshold,
+                                    long discovery_iter);
     void consider_promising_candidate(const Individual& ind, bool follower_checked);
     void update_explored_basin_archive(const Individual& ind, bool follower_checked);
     [[nodiscard]] BasinCandidate* select_basin_candidate();
@@ -235,6 +246,7 @@ private:
                                                           const std::vector<uint64_t>& rhs_sig);
     [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
 
+    void run_bootstrap_stage(Individual* bootstrap_seed);
     void run_alns_stage(const Individual& seed_solution);
     void run_lahc_stage(const Individual& seed_solution);
 };

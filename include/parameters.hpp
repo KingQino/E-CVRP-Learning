@@ -50,6 +50,9 @@ struct Parameters {
     int basin_num_candidates;           // BasinSearch: number of promising basin candidates returned per cycle
     double basin_guided_restart_probability; // BasinSearch: probability of guided restart after the first cycle
     double basin_diversity_threshold;   // BasinSearch: maximum edge-overlap similarity allowed to skip incumbent basin
+    int basin_bootstrap_seed_pool_size; // BasinSearch: number of bootstrap seeds explored in the first cycle
+    int basin_bootstrap_idle_rounds;    // BasinSearch: idle-round limit for the first-cycle bootstrap stage
+    double basin_bootstrap_budget_share; // BasinSearch: maximum global-budget share used by the first-cycle bootstrap stage
 
     // Constructor: Initializes default values
     Parameters() :
@@ -85,6 +88,9 @@ struct Parameters {
         basin_num_candidates = 5;
         basin_guided_restart_probability = 0.80;
         basin_diversity_threshold = 0.85;
+        basin_bootstrap_seed_pool_size = 4;
+        basin_bootstrap_idle_rounds = 3;
+        basin_bootstrap_budget_share = 0.15;
     }
 };
 
