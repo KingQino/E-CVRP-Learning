@@ -50,6 +50,7 @@ struct Parameters {
     int basin_num_candidates;           // BasinSearch: number of promising basin candidates returned per cycle
     double basin_guided_restart_probability; // BasinSearch: probability of guided restart after the first cycle
     double basin_diversity_threshold;   // BasinSearch: maximum edge-overlap similarity allowed to skip incumbent basin
+    int basin_bootstrap_seeds;          // BasinSearch: number of random greedy seeds evaluated in cycle 1 bootstrap
 
     // Constructor: Initializes default values
     Parameters() :
@@ -85,6 +86,7 @@ struct Parameters {
         basin_num_candidates = 5;
         basin_guided_restart_probability = 0.80;
         basin_diversity_threshold = 0.85;
+        basin_bootstrap_seeds = 8;
     }
 };
 
