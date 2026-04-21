@@ -78,6 +78,9 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     promising_candidate_count = preprocessor->params.basin_num_candidates;
     guided_restart_probability = preprocessor->params.basin_guided_restart_probability;
     diversity_similarity_threshold = preprocessor->params.basin_diversity_threshold;
+    bootstrap_screen_pool_size = std::max(1, preprocessor->params.basin_bootstrap_screen_pool_size);
+    bootstrap_keep_count = std::clamp(preprocessor->params.basin_bootstrap_keep_count, 1, bootstrap_screen_pool_size);
+    bootstrap_diversity_threshold = std::clamp(preprocessor->params.basin_bootstrap_diversity_threshold, 0.0, 1.0);
 
     history_noise = std::uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub);
 
@@ -144,6 +147,26 @@ bool BasinSearch::within_global_budget() {
     return stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
 }
 
+void BasinSearch::run_recorded_sweep_descent(Individual* ind) {
+    if (enable_logging) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        leader->sweep_descent(ind);
+        prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+    } else {
+        leader->sweep_descent(ind);
+    }
+}
+
+void BasinSearch::run_recorded_greedy_descent(Individual* ind) {
+    if (enable_logging) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        leader->greedy_descent(ind);
+        prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+    } else {
+        leader->greedy_descent(ind);
+    }
+}
+
 void BasinSearch::update_global_bests(const Individual& ind, const bool follower_checked) {
     if (ind.upper_cost < global_best_upper->upper_cost - EPSILON) {
         *global_best_upper = ind;
@@ -186,10 +209,9 @@ void BasinSearch::initialize_heuristic() {
     ++cycle_idx;
 
     if (cycle_idx == 1L) {
-        last_seed_label = "init_random";
+        last_seed_label = "bootstrap";
         ++random_restart_count;
         construct_random_seed(current.get());
-        update_global_bests(*current, false);
         if (enable_logging) {
             log_event("init", 0L, "restart_seeded",
                       current->upper_cost,
@@ -909,6 +931,174 @@ double BasinSearch::calc_edge_similarity(const Individual& lhs, const Individual
                                      build_upper_edge_signature(rhs));
 }
 
+void BasinSearch::run_bootstrap_stage(Individual* bootstrap_seed) {
+    explore_iter = 0L;
+    explore_idle_iter = 0L;
+    last_candidate_count = 0;
+
+    std::vector<BasinCandidate> screen_pool;
+    screen_pool.reserve(bootstrap_screen_pool_size);
+
+    for (int seed_idx = 0; seed_idx < bootstrap_screen_pool_size && within_global_budget(); ++seed_idx) {
+        BasinCandidate screened(instance, preprocessor);
+
+        if (seed_idx == 0) {
+            *screened.solution = *bootstrap_seed;
+        } else {
+            construct_random_seed(screened.solution.get());
+        }
+
+        const double upper_before_sweep = screened.solution->upper_cost;
+        run_recorded_sweep_descent(screened.solution.get());
+
+        screened.solution->lower_cost = std::numeric_limits<double>::max();
+        screened.signature = build_upper_edge_signature(*screened.solution);
+        screened.follower_checked = false;
+        screened.discovery_iter = seed_idx;
+
+        ++explore_iter;
+        ++explore_total_iters;
+        screen_pool.push_back(std::move(screened));
+
+        if (enable_logging) {
+            log_event("bootstrap", explore_iter, "bootstrap_screen_seed",
+                      screen_pool.back().solution->upper_cost,
+                      screen_pool.back().solution->lower_cost,
+                      upper_before_sweep,
+                      screen_pool.back().solution->upper_cost,
+                      seed_idx == 0 ? "initial_seed" : "random_seed");
+        }
+    }
+
+    if (screen_pool.empty()) {
+        bootstrap_seed->lower_cost = std::numeric_limits<double>::max();
+        last_candidate_count = 1;
+        return;
+    }
+
+    std::sort(screen_pool.begin(), screen_pool.end(), candidate_is_better);
+
+    if (enable_logging) {
+        log_event("bootstrap", 0L, "bootstrap_screen_pool",
+                  screen_pool.front().solution->upper_cost,
+                  screen_pool.front().solution->lower_cost,
+                  static_cast<double>(screen_pool.size()),
+                  static_cast<double>(bootstrap_keep_count),
+                  "two_phase_sweep");
+    }
+
+    std::vector<BasinCandidate> shortlist;
+    shortlist.reserve(std::min(bootstrap_keep_count, static_cast<int>(screen_pool.size())));
+    std::vector<bool> selected(screen_pool.size(), false);
+
+    for (int idx = 0; idx < static_cast<int>(screen_pool.size()) &&
+                      static_cast<int>(shortlist.size()) < bootstrap_keep_count; ++idx) {
+        double max_similarity = 0.0;
+        for (const auto& kept_candidate : shortlist) {
+            max_similarity = std::max(max_similarity,
+                                      calc_signature_similarity(screen_pool[idx].signature, kept_candidate.signature));
+        }
+
+        if (!shortlist.empty() && max_similarity >= bootstrap_diversity_threshold - EPSILON) {
+            continue;
+        }
+
+        selected[idx] = true;
+        shortlist.push_back(std::move(screen_pool[idx]));
+
+        if (enable_logging) {
+            log_event("bootstrap", static_cast<long>(shortlist.size()), "bootstrap_screen_selected",
+                      shortlist.back().solution->upper_cost,
+                      shortlist.back().solution->lower_cost,
+                      static_cast<double>(idx + 1),
+                      max_similarity,
+                      "diverse");
+        }
+    }
+
+    for (int idx = 0; idx < static_cast<int>(screen_pool.size()) &&
+                      static_cast<int>(shortlist.size()) < bootstrap_keep_count; ++idx) {
+        if (selected[idx] || screen_pool[idx].solution == nullptr) continue;
+
+        double max_similarity = 0.0;
+        for (const auto& kept_candidate : shortlist) {
+            max_similarity = std::max(max_similarity,
+                                      calc_signature_similarity(screen_pool[idx].signature, kept_candidate.signature));
+        }
+
+        selected[idx] = true;
+        shortlist.push_back(std::move(screen_pool[idx]));
+
+        if (enable_logging) {
+            log_event("bootstrap", static_cast<long>(shortlist.size()), "bootstrap_screen_selected",
+                      shortlist.back().solution->upper_cost,
+                      shortlist.back().solution->lower_cost,
+                      static_cast<double>(idx + 1),
+                      max_similarity,
+                      "fallback_upper");
+        }
+    }
+
+    if (shortlist.empty()) {
+        *bootstrap_seed = *screen_pool.front().solution;
+        bootstrap_seed->lower_cost = std::numeric_limits<double>::max();
+        last_candidate_count = 1;
+        return;
+    }
+
+    *bootstrap_seed = *shortlist.front().solution;
+    bootstrap_seed->lower_cost = std::numeric_limits<double>::max();
+    last_candidate_count = static_cast<int>(shortlist.size());
+
+    if (enable_logging) {
+        log_event("bootstrap", static_cast<long>(last_candidate_count), "bootstrap_shortlist_ready",
+                  bootstrap_seed->upper_cost,
+                  bootstrap_seed->lower_cost,
+                  static_cast<double>(screen_pool.size()),
+                  static_cast<double>(shortlist.size()),
+                  "two_phase_shortlist");
+    }
+
+    for (int idx = 0; idx < static_cast<int>(shortlist.size()) && within_global_budget(); ++idx) {
+        const double upper_before_greedy = shortlist[idx].solution->upper_cost;
+        run_recorded_greedy_descent(shortlist[idx].solution.get());
+        shortlist[idx].solution->lower_cost = std::numeric_limits<double>::max();
+        shortlist[idx].signature = build_upper_edge_signature(*shortlist[idx].solution);
+
+        if (enable_logging) {
+            log_event("bootstrap", static_cast<long>(idx + 1), "bootstrap_greedy_candidate",
+                      shortlist[idx].solution->upper_cost,
+                      shortlist[idx].solution->lower_cost,
+                      upper_before_greedy,
+                      shortlist[idx].solution->upper_cost,
+                      "shortlist_candidate");
+        }
+
+        if (solution_is_better(*shortlist[idx].solution, false, *bootstrap_seed, false)) {
+            *bootstrap_seed = *shortlist[idx].solution;
+            bootstrap_seed->lower_cost = std::numeric_limits<double>::max();
+
+            if (enable_logging) {
+                log_event("bootstrap", static_cast<long>(idx + 1), "bootstrap_best_upper",
+                          bootstrap_seed->upper_cost,
+                          bootstrap_seed->lower_cost,
+                          static_cast<double>(idx + 1),
+                          bootstrap_seed->upper_cost,
+                          "post_greedy");
+            }
+        }
+    }
+
+    if (enable_logging) {
+        log_event("bootstrap", static_cast<long>(last_candidate_count), "bootstrap_stage_end",
+                  bootstrap_seed->upper_cost,
+                  bootstrap_seed->lower_cost,
+                  static_cast<double>(screen_pool.size()),
+                  static_cast<double>(shortlist.size()),
+                  "seed_selected");
+    }
+}
+
 void BasinSearch::run_alns_stage(const Individual& seed_solution) {
     reset_adaptive_state();
 
@@ -964,13 +1154,7 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
             load_working_solution(candidate.get(), work);
             candidate_built = true;
             candidate_upper_before_ls = candidate->upper_cost;
-            if (enable_logging) {
-                const auto t0 = std::chrono::high_resolution_clock::now();
-                leader->sweep_descent(candidate.get());
-                prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            } else {
-                leader->sweep_descent(candidate.get());
-            }
+            run_recorded_sweep_descent(candidate.get());
 
             const double candidate_upper = candidate->upper_cost;
             candidate_upper_after_ls = candidate_upper;
@@ -1196,38 +1380,18 @@ void BasinSearch::run_heuristic() {
         explore_iter = 0L;
         explore_idle_iter = 0L;
         last_candidate_count = 1;
-        last_candidate_selection_mode = "bootstrap";
+        last_candidate_selection_mode = "bootstrap_two_phase";
         last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
+
+        if (within_global_budget()) {
+            run_bootstrap_stage(current.get());
+        }
+
+        update_global_bests(*current, false);
         last_selected_upper_cost = current->upper_cost;
         last_selected_lower_cost = current->lower_cost;
         last_basin_upper_cost = current->upper_cost;
         last_basin_lower_cost = current->lower_cost;
-
-        if (within_global_budget()) {
-            const double bootstrap_upper_before = current->upper_cost;
-            if (enable_logging) {
-                const auto t0 = std::chrono::high_resolution_clock::now();
-                leader->greedy_descent(current.get());
-                prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            } else {
-                leader->greedy_descent(current.get());
-            }
-
-            update_global_bests(*current, false);
-            last_selected_upper_cost = current->upper_cost;
-            last_selected_lower_cost = current->lower_cost;
-            last_basin_upper_cost = current->upper_cost;
-            last_basin_lower_cost = current->lower_cost;
-
-            if (enable_logging) {
-                log_event("cycle", 0L, "bootstrap_greedy",
-                          current->upper_cost,
-                          current->lower_cost,
-                          bootstrap_upper_before,
-                          current->upper_cost,
-                          "cycle1_skip_alns");
-            }
-        }
 
         if (enable_logging) {
             log_event("cycle", 0L, "candidate_selected",
@@ -1276,13 +1440,7 @@ void BasinSearch::run_heuristic() {
 
     if (within_global_budget()) {
         const double selected_upper_before_greedy = selected_candidate->solution->upper_cost;
-        if (enable_logging) {
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            leader->greedy_descent(selected_candidate->solution.get());
-            prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-        } else {
-            leader->greedy_descent(selected_candidate->solution.get());
-        }
+        run_recorded_greedy_descent(selected_candidate->solution.get());
 
         selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
         update_global_bests(*selected_candidate->solution, false);
@@ -1340,6 +1498,10 @@ double BasinSearch::run() {
     while (within_global_budget()) {
         initialize_heuristic();
         run_heuristic();
+    }
+
+    if (global_best_lower->lower_cost >= std::numeric_limits<double>::max() / 4.0) {
+        *global_best_lower = *global_best_upper;
     }
 
     if (preprocessor->params.enable_final_refinement) {

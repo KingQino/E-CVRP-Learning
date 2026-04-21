@@ -32,6 +32,9 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
         "-basin_decay", "0.97",
         "-basin_idle", "40",
         "-basin_guided_prob", "0.65",
+        "-basin_bootstrap_pool", "30",
+        "-basin_bootstrap_keep", "9",
+        "-basin_bootstrap_diversity", "0.92",
     };
     constexpr int argc = std::size(argv);
 
@@ -51,6 +54,9 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     EXPECT_DOUBLE_EQ(params.basin_decay, 0.97);
     EXPECT_EQ(params.basin_idle_limit, 40);
     EXPECT_DOUBLE_EQ(params.basin_guided_restart_probability, 0.65);
+    EXPECT_EQ(params.basin_bootstrap_screen_pool_size, 30);
+    EXPECT_EQ(params.basin_bootstrap_keep_count, 9);
+    EXPECT_DOUBLE_EQ(params.basin_bootstrap_diversity_threshold, 0.92);
 
     EXPECT_TRUE(output.find("[INFO] Default data path:") != std::string::npos);
     EXPECT_TRUE(output.find("[INFO] Default stats path:") != std::string::npos);

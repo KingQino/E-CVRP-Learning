@@ -78,6 +78,9 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.basin_num_candidates = get_int("basin_candidates", params.basin_num_candidates);
         params.basin_guided_restart_probability = get_double("basin_guided_prob", params.basin_guided_restart_probability);
         params.basin_diversity_threshold = get_double("basin_diversity", params.basin_diversity_threshold);
+        params.basin_bootstrap_screen_pool_size = get_int("basin_bootstrap_pool", params.basin_bootstrap_screen_pool_size);
+        params.basin_bootstrap_keep_count = get_int("basin_bootstrap_keep", params.basin_bootstrap_keep_count);
+        params.basin_bootstrap_diversity_threshold = get_double("basin_bootstrap_diversity", params.basin_bootstrap_diversity_threshold);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -122,7 +125,10 @@ void CommandLine::display_help() {
               << "  -basin_idle [int]            : BasinSearch exploration idle limit per cycle (default: 50)\n"
               << "  -basin_candidates [int]      : BasinSearch promising basin candidates returned per cycle (default: 5)\n"
               << "  -basin_guided_prob [double]  : BasinSearch guided-restart probability after the first cycle (default: 0.80)\n"
-              << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n";
+              << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n"
+              << "  -basin_bootstrap_pool [int]  : BasinSearch cycle-1 bootstrap screening pool size (default: 24)\n"
+              << "  -basin_bootstrap_keep [int]  : BasinSearch cycle-1 bootstrap shortlist size for full greedy descent (default: 8)\n"
+              << "  -basin_bootstrap_diversity [double] : BasinSearch diversity threshold when forming the bootstrap shortlist (default: 0.90)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
