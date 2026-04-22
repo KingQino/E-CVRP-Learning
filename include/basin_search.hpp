@@ -18,6 +18,7 @@
 
 class BasinSearch final : public HeuristicInterface, public StatsInterface {
 public:
+    // Runtime configuration and high-level search state.
     bool enable_logging;
     int stop_criteria;
 
@@ -40,7 +41,7 @@ public:
     vector<double> history_list;
 
     std::unique_ptr<Individual> current;
-    std::unique_ptr<Individual> candidate;
+    std::unique_ptr<Individual> alns_candidate;
     std::unique_ptr<Individual> global_best_upper;
     std::unique_ptr<Individual> global_best_lower;
 
@@ -53,7 +54,6 @@ public:
 
     double run() override;
     void initialize_heuristic() override;
-    void restart_heuristic();
     void run_heuristic() override;
 
     void open_log_for_evolution() override;
@@ -63,12 +63,14 @@ public:
     void save_log_for_profile() const;
 
 private:
+    // Lightweight route containers used during ruin-and-recreate.
     struct WorkingSolution {
         vector<vector<int>> routes;
         vector<int> route_demands;
         vector<int> removed_customers;
     };
 
+    // Candidate pools used to bridge ALNS exploration and basin intensification.
     struct BasinCandidate {
         std::unique_ptr<Individual> solution;
         std::vector<uint64_t> signature;
@@ -96,6 +98,7 @@ private:
         ExploredBasinRep& operator=(const ExploredBasinRep&) = delete;
     };
 
+    // Search operator catalogs and archive sizing.
     enum class DestroyMethod : int { Random = 0, Geo = 1, History = 2 };
     enum class RepairMethod : int { Regret2 = 0, Regret2Randomized = 1 };
 
@@ -114,6 +117,7 @@ private:
         "regret2_randomized"
     };
 
+    // Tunable BasinSearch parameters.
     double start_deviation;
     double adaptive_decay;
     double adaptive_score_accepted;
@@ -132,8 +136,8 @@ private:
     double guided_restart_probability;
     double diversity_similarity_threshold;
 
+    // Adaptive search state.
     std::uniform_real_distribution<> history_noise;
-
     std::array<double, kNumDestroyMethods> destroy_weights;
     std::array<double, kNumRepairMethods> repair_weights;
     std::array<long, kNumDestroyMethods> destroy_calls;
@@ -147,6 +151,7 @@ private:
     std::vector<BasinCandidate> promising_candidates;
     std::vector<ExploredBasinRep> explored_basin_archive;
 
+    // Per-cycle snapshots used by summaries and traces.
     double stage_best_upper_cost;
     int last_destroy_idx;
     int last_repair_idx;
@@ -159,6 +164,7 @@ private:
     double last_basin_lower_cost;
     double last_archive_similarity;
 
+    // Lightweight profiling accumulators.
     double prof_leader_greedy_sec;
     double prof_lahc_neigh_sec;
     double prof_follower_run_sec;
@@ -170,45 +176,56 @@ private:
     std::ofstream log_lahc_trace;
     std::ofstream log_events;
 
+    // Lifecycle and restart management.
     void reset_adaptive_state();
-    void construct_random_seed(Individual* seed_solution) const;
-    void prepare_random_seed(Individual* seed_solution) const;
-    void prepare_guided_seed(Individual* seed_solution) const;
     void refresh_duration();
     [[nodiscard]] bool within_global_budget();
     void run_follower_and_update(Individual* ind);
     void update_global_bests(const Individual& ind, bool follower_checked);
+    void construct_random_seed(Individual* seed_solution) const;
+    void prepare_random_seed(Individual* seed_solution) const;
+    void prepare_guided_seed(Individual* seed_solution) const;
+    void restart_heuristic();
+    void run_profiled_greedy_descent(Individual* ind);
+    void log_cycle_candidate_selected();
+    void log_cycle_end();
+    void run_bootstrap_cycle();
 
+    // Working-solution conversion and ALNS operators.
     void export_working_solution(const Individual* ind, WorkingSolution& work) const;
     void load_working_solution(Individual* ind, const WorkingSolution& work) const;
-
     int calc_destroy_count();
     void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers) const;
-
     void destroy_random(WorkingSolution& work);
     void destroy_geo(WorkingSolution& work);
     void destroy_history(WorkingSolution& work);
     void apply_destroy(WorkingSolution& work, DestroyMethod method);
-
     [[nodiscard]] bool find_best_insertion(const vector<int>& route, int customer, int& best_pos, double& best_delta) const;
     [[nodiscard]] double route_cost_for_new_customer(int customer) const;
     void insert_customer(WorkingSolution& work, int route_idx, int customer, int insert_pos) const;
     bool repair_regret2(WorkingSolution& work, double randomized_factor);
     bool apply_repair(WorkingSolution& work, RepairMethod method);
-
     [[nodiscard]] int roulette_wheel_selection(const double* weights, int count);
     [[nodiscard]] double calc_score(bool accepted, bool improved, bool new_best_upper) const;
     [[nodiscard]] double acceptance_deviation() const;
     [[nodiscard]] bool should_accept(double candidate_upper) const;
     void update_arc_history(const Individual& ind);
 
-    static bool solution_is_better(const Individual& lhs, bool lhs_checked,
-                                   const Individual& rhs, bool rhs_checked);
+    // Basin archive and similarity bookkeeping.
+    static bool solution_is_better(const Individual& lhs, bool lhs_checked, const Individual& rhs, bool rhs_checked);
     static bool candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs);
     void consider_promising_candidate(const Individual& ind, bool follower_checked);
     void update_explored_basin_archive(const Individual& ind, bool follower_checked);
     [[nodiscard]] BasinCandidate* select_basin_candidate();
+    [[nodiscard]] std::vector<uint64_t> build_upper_edge_signature(const Individual& ind) const;
+    [[nodiscard]] static double calc_signature_similarity(const std::vector<uint64_t>& lhs_sig, const std::vector<uint64_t>& rhs_sig);
+    [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
 
+    // Stage runners.
+    void run_alns_stage(const Individual& seed_solution);
+    void run_lahc_stage(const Individual& seed_solution);
+
+    // Logging and profiling output.
     static void write_csv_cost(std::ostream& os, double value);
     void log_event(const char* phase,
                    long phase_iter,
@@ -229,19 +246,6 @@ private:
                          long window_size,
                          long window_moves,
                          long window_follower_runs);
-
-    [[nodiscard]] std::vector<uint64_t> build_upper_edge_signature(const Individual& ind) const;
-    [[nodiscard]] static double calc_signature_similarity(const std::vector<uint64_t>& lhs_sig,
-                                                          const std::vector<uint64_t>& rhs_sig);
-    [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
-
-    void run_profiled_greedy_descent(Individual* ind);
-    void log_cycle_candidate_selected();
-    void log_cycle_end();
-    void run_bootstrap();
-
-    void run_alns_stage(const Individual& seed_solution);
-    void run_lahc_stage(const Individual& seed_solution);
 };
 
 #endif // BASIN_SEARCH_HPP

@@ -12,6 +12,8 @@
 
 namespace fs = std::filesystem;
 
+// Construction and core lifecycle.
+
 BasinSearch::BasinCandidate::BasinCandidate(Case* instance, Preprocessor* preprocessor)
     : solution(std::make_unique<Individual>(instance, preprocessor)),
       signature(),
@@ -51,7 +53,7 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     history_list = vector<double>(history_length);
 
     current = std::make_unique<Individual>(instance, preprocessor);
-    candidate = std::make_unique<Individual>(instance, preprocessor);
+    alns_candidate = std::make_unique<Individual>(instance, preprocessor);
     global_best_upper = std::make_unique<Individual>(instance, preprocessor);
     global_best_lower = std::make_unique<Individual>(instance, preprocessor);
     global_best_upper->upper_cost = std::numeric_limits<double>::max();
@@ -181,6 +183,8 @@ void BasinSearch::prepare_guided_seed(Individual* seed_solution) const {
     *seed_solution = *global_best_lower;
 }
 
+// Seed management and cycle setup.
+
 void BasinSearch::initialize_heuristic() {
     last_seed_label = "init_random";
     ++random_restart_count;
@@ -243,6 +247,8 @@ void BasinSearch::load_working_solution(Individual* ind, const WorkingSolution& 
                      instance->compute_total_distance(work.routes),
                      work.route_demands);
 }
+
+// ALNS destroy and repair operators.
 
 int BasinSearch::calc_destroy_count() {
     int min_remove = std::max(min_destroy_abs,
@@ -610,129 +616,7 @@ bool BasinSearch::should_accept(const double candidate_upper) const {
     return gap < deviation - EPSILON;
 }
 
-void BasinSearch::write_csv_cost(std::ostream& os, const double value) {
-    if (std::isnan(value)) {
-        os << "nan";
-    } else if (value > 1e6) {
-        os << std::scientific << std::setprecision(3) << value << std::defaultfloat;
-    } else {
-        os << std::fixed << std::setprecision(3) << value << std::defaultfloat;
-    }
-}
-
-void BasinSearch::log_event(const char* phase,
-                            const long phase_iter,
-                            const char* event,
-                            const double upper_cost,
-                            const double lower_cost,
-                            const double value1,
-                            const double value2,
-                            const std::string& detail) {
-    refresh_duration();
-
-    log_events << cycle_idx << ","
-               << phase << ","
-               << phase_iter << ","
-               << iter_global << ","
-               << event << ",";
-    write_csv_cost(log_events, upper_cost);
-    log_events << ",";
-    write_csv_cost(log_events, lower_cost);
-    log_events << ",";
-    write_csv_cost(log_events, value1);
-    log_events << ",";
-    write_csv_cost(log_events, value2);
-    log_events << ",\"" << detail << "\","
-               << std::fixed << std::setprecision(2) << instance->get_evals() << ","
-               << duration.count()
-               << "\n";
-}
-
-void BasinSearch::log_explore_iteration(const long removed_count,
-                                        const bool candidate_built,
-                                        const double candidate_upper_before_ls,
-                                        const double candidate_upper_after_ls,
-                                        const bool accepted,
-                                        const bool improved,
-                                        const bool new_best_upper) {
-    refresh_duration();
-
-    log_explore_trace << cycle_idx << ","
-                      << explore_iter << ","
-                      << iter_global << ","
-                      << kDestroyLabels[last_destroy_idx] << ","
-                      << kRepairLabels[last_repair_idx] << ","
-                      << removed_count << ","
-                      << static_cast<int>(candidate_built) << ",";
-
-    write_csv_cost(log_explore_trace, candidate_upper_before_ls);
-    log_explore_trace << ",";
-    write_csv_cost(log_explore_trace, candidate_upper_after_ls);
-    log_explore_trace << ","
-                      << static_cast<int>(accepted) << ","
-                      << static_cast<int>(improved) << ","
-                      << static_cast<int>(new_best_upper) << ",";
-
-    write_csv_cost(log_explore_trace, current->upper_cost);
-    log_explore_trace << ",";
-    write_csv_cost(log_explore_trace, stage_best_upper_cost);
-    log_explore_trace << ",";
-    write_csv_cost(log_explore_trace, global_best_upper->upper_cost);
-    log_explore_trace << ",";
-
-    const double pool_best_upper = promising_candidates.empty()
-        ? std::numeric_limits<double>::quiet_NaN()
-        : promising_candidates.front().solution->upper_cost;
-    write_csv_cost(log_explore_trace, pool_best_upper);
-    log_explore_trace << ","
-                      << promising_candidates.size() << ","
-                      << std::fixed << std::setprecision(6) << destroy_weights[last_destroy_idx] << ","
-                      << std::fixed << std::setprecision(6) << repair_weights[last_repair_idx] << ","
-                      << std::fixed << std::setprecision(6) << acceptance_deviation() << ","
-                      << explore_idle_iter << ","
-                      << std::fixed << std::setprecision(2) << instance->get_evals() << ","
-                      << duration.count()
-                      << "\n";
-}
-
-void BasinSearch::log_lahc_window(const long window_id,
-                                  const long window_size,
-                                  const long window_moves,
-                                  const long window_follower_runs) {
-    if (window_size <= 0) return;
-
-    refresh_duration();
-
-    Indicators metrics;
-    calculate_statistical_indicators(history_list, metrics);
-    const double ratio = static_cast<double>(window_moves) / static_cast<double>(window_size);
-
-    log_lahc_trace << cycle_idx << ","
-                   << window_id << ","
-                   << lahc_iter << ","
-                   << iter_global << ","
-                   << window_size << ","
-                   << window_moves << ","
-                   << window_follower_runs << ",";
-
-    write_csv_cost(log_lahc_trace, current->upper_cost);
-    log_lahc_trace << ",";
-    write_csv_cost(log_lahc_trace, last_basin_upper_cost);
-    log_lahc_trace << ",";
-    write_csv_cost(log_lahc_trace, global_best_upper->upper_cost);
-    log_lahc_trace << ",";
-    write_csv_cost(log_lahc_trace, global_best_lower->lower_cost);
-    log_lahc_trace << ","
-                   << lahc_idle_iter << ","
-                   << std::fixed << std::setprecision(6) << ratio << ","
-                   << std::fixed << std::setprecision(3) << metrics.min << ","
-                   << std::fixed << std::setprecision(3) << metrics.max << ","
-                   << std::fixed << std::setprecision(3) << metrics.avg << ","
-                   << std::fixed << std::setprecision(3) << metrics.std << ","
-                   << std::fixed << std::setprecision(2) << instance->get_evals() << ","
-                   << duration.count()
-                   << "\n";
-}
+// Basin archive and similarity bookkeeping.
 
 void BasinSearch::update_arc_history(const Individual& ind) {
     for (int route_idx = 0; route_idx < ind.num_routes; ++route_idx) {
@@ -958,21 +842,21 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
             ++destroy_successes[last_destroy_idx];
             ++repair_successes[last_repair_idx];
 
-            load_working_solution(candidate.get(), work);
+            load_working_solution(alns_candidate.get(), work);
             candidate_built = true;
-            candidate_upper_before_ls = candidate->upper_cost;
+            candidate_upper_before_ls = alns_candidate->upper_cost;
             if (enable_logging) {
                 const auto t0 = std::chrono::high_resolution_clock::now();
-                leader->sweep_descent(candidate.get());
+                leader->sweep_descent(alns_candidate.get());
                 prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
             } else {
-                leader->sweep_descent(candidate.get());
+                leader->sweep_descent(alns_candidate.get());
             }
 
-            const double candidate_upper = candidate->upper_cost;
+            const double candidate_upper = alns_candidate->upper_cost;
             candidate_upper_after_ls = candidate_upper;
             const double prev_global_best_upper = global_best_upper->upper_cost;
-            update_global_bests(*candidate, false);
+            update_global_bests(*alns_candidate, false);
 
             if (enable_logging && global_best_upper->upper_cost < prev_global_best_upper - EPSILON) {
                 const std::string op_detail = std::string(kDestroyLabels[last_destroy_idx]) + "/" +
@@ -985,12 +869,12 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
                           op_detail);
             }
 
-            consider_promising_candidate(*candidate, false);
+            consider_promising_candidate(*alns_candidate, false);
 
             accepted = should_accept(candidate_upper);
             if (accepted) {
                 improved = candidate_upper < current->upper_cost - EPSILON;
-                *current = *candidate;
+                *current = *alns_candidate;
                 update_arc_history(*current);
 
                 if (candidate_upper < stage_best_upper_cost - EPSILON) {
@@ -1188,6 +1072,77 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
     }
 }
 
+void BasinSearch::run_profiled_greedy_descent(Individual* ind) {
+    if (enable_logging) {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        leader->greedy_descent(ind);
+        prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+    } else {
+        leader->greedy_descent(ind);
+    }
+}
+
+void BasinSearch::log_cycle_candidate_selected() {
+    if (!enable_logging) return;
+
+    log_event("cycle", 0L, "candidate_selected",
+              last_selected_upper_cost,
+              last_selected_lower_cost,
+              static_cast<double>(last_candidate_count),
+              last_archive_similarity,
+              last_candidate_selection_mode);
+}
+
+void BasinSearch::log_cycle_end() {
+    if (!enable_logging) return;
+
+    log_event("cycle", 0L, "cycle_end",
+              last_basin_upper_cost,
+              last_basin_lower_cost,
+              global_best_upper->upper_cost,
+              global_best_lower->lower_cost,
+              last_seed_label);
+    refresh_duration();
+    flush_row_into_evol_log();
+}
+
+void BasinSearch::run_bootstrap_cycle() {
+    explore_iter = 0L;
+    explore_idle_iter = 0L;
+    last_candidate_count = 1;
+    last_candidate_selection_mode = "bootstrap";
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
+    last_selected_upper_cost = current->upper_cost;
+    last_selected_lower_cost = current->lower_cost;
+    last_basin_upper_cost = current->upper_cost;
+    last_basin_lower_cost = current->lower_cost;
+
+    if (within_global_budget()) {
+        const double bootstrap_upper_before = current->upper_cost;
+        run_profiled_greedy_descent(current.get());
+
+        update_global_bests(*current, false);
+        last_selected_upper_cost = current->upper_cost;
+        last_selected_lower_cost = current->lower_cost;
+        last_basin_upper_cost = current->upper_cost;
+        last_basin_lower_cost = current->lower_cost;
+        if (enable_logging) {
+            log_event("cycle", 0L, "bootstrap_greedy",
+                      current->upper_cost,
+                      current->lower_cost,
+                      bootstrap_upper_before,
+                      current->upper_cost,
+                      "cycle1_skip_alns");
+        }
+    }
+
+    log_cycle_candidate_selected();
+    run_lahc_stage(*current);
+    log_cycle_end();
+}
+
+// Stage runners and high-level orchestration.
+
 void BasinSearch::run_heuristic() {
     run_alns_stage(*current);
 
@@ -1198,25 +1153,11 @@ void BasinSearch::run_heuristic() {
 
     last_selected_upper_cost = selected_candidate->solution->upper_cost;
     last_selected_lower_cost = selected_candidate->solution->lower_cost;
-
-    if (enable_logging) {
-        log_event("cycle", 0L, "candidate_selected",
-                  last_selected_upper_cost,
-                  last_selected_lower_cost,
-                  static_cast<double>(last_candidate_count),
-                  last_archive_similarity,
-                  last_candidate_selection_mode);
-    }
+    log_cycle_candidate_selected();
 
     if (within_global_budget()) {
         const double selected_upper_before_greedy = selected_candidate->solution->upper_cost;
-        if (enable_logging) {
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            leader->greedy_descent(selected_candidate->solution.get());
-            prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-        } else {
-            leader->greedy_descent(selected_candidate->solution.get());
-        }
+        run_profiled_greedy_descent(selected_candidate->solution.get());
 
         selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
         update_global_bests(*selected_candidate->solution, false);
@@ -1236,16 +1177,7 @@ void BasinSearch::run_heuristic() {
         run_lahc_stage(*selected_candidate->solution);
     }
 
-    if (enable_logging) {
-        log_event("cycle", 0L, "cycle_end",
-                  last_basin_upper_cost,
-                  last_basin_lower_cost,
-                  global_best_upper->upper_cost,
-                  global_best_lower->lower_cost,
-                  last_seed_label);
-        refresh_duration();
-        flush_row_into_evol_log();
-    }
+    log_cycle_end();
 }
 
 double BasinSearch::run() {
@@ -1271,7 +1203,7 @@ double BasinSearch::run() {
     }
 
     initialize_heuristic();
-    run_bootstrap();
+    run_bootstrap_cycle();
     while (within_global_budget()) {
         restart_heuristic();
         run_heuristic();
@@ -1296,6 +1228,132 @@ double BasinSearch::run() {
     }
 
     return global_best_lower->lower_cost;
+}
+
+// Logging and profiling output.
+
+void BasinSearch::write_csv_cost(std::ostream& os, const double value) {
+    if (std::isnan(value)) {
+        os << "nan";
+    } else if (value > 1e6) {
+        os << std::scientific << std::setprecision(3) << value << std::defaultfloat;
+    } else {
+        os << std::fixed << std::setprecision(3) << value << std::defaultfloat;
+    }
+}
+
+void BasinSearch::log_event(const char* phase,
+                            const long phase_iter,
+                            const char* event,
+                            const double upper_cost,
+                            const double lower_cost,
+                            const double value1,
+                            const double value2,
+                            const std::string& detail) {
+    refresh_duration();
+
+    log_events << cycle_idx << ","
+               << phase << ","
+               << phase_iter << ","
+               << iter_global << ","
+               << event << ",";
+    write_csv_cost(log_events, upper_cost);
+    log_events << ",";
+    write_csv_cost(log_events, lower_cost);
+    log_events << ",";
+    write_csv_cost(log_events, value1);
+    log_events << ",";
+    write_csv_cost(log_events, value2);
+    log_events << ",\"" << detail << "\","
+               << std::fixed << std::setprecision(2) << instance->get_evals() << ","
+               << duration.count()
+               << "\n";
+}
+
+void BasinSearch::log_explore_iteration(const long removed_count,
+                                        const bool candidate_built,
+                                        const double candidate_upper_before_ls,
+                                        const double candidate_upper_after_ls,
+                                        const bool accepted,
+                                        const bool improved,
+                                        const bool new_best_upper) {
+    refresh_duration();
+
+    log_explore_trace << cycle_idx << ","
+                      << explore_iter << ","
+                      << iter_global << ","
+                      << kDestroyLabels[last_destroy_idx] << ","
+                      << kRepairLabels[last_repair_idx] << ","
+                      << removed_count << ","
+                      << static_cast<int>(candidate_built) << ",";
+
+    write_csv_cost(log_explore_trace, candidate_upper_before_ls);
+    log_explore_trace << ",";
+    write_csv_cost(log_explore_trace, candidate_upper_after_ls);
+    log_explore_trace << ","
+                      << static_cast<int>(accepted) << ","
+                      << static_cast<int>(improved) << ","
+                      << static_cast<int>(new_best_upper) << ",";
+
+    write_csv_cost(log_explore_trace, current->upper_cost);
+    log_explore_trace << ",";
+    write_csv_cost(log_explore_trace, stage_best_upper_cost);
+    log_explore_trace << ",";
+    write_csv_cost(log_explore_trace, global_best_upper->upper_cost);
+    log_explore_trace << ",";
+
+    const double pool_best_upper = promising_candidates.empty()
+        ? std::numeric_limits<double>::quiet_NaN()
+        : promising_candidates.front().solution->upper_cost;
+    write_csv_cost(log_explore_trace, pool_best_upper);
+    log_explore_trace << ","
+                      << promising_candidates.size() << ","
+                      << std::fixed << std::setprecision(6) << destroy_weights[last_destroy_idx] << ","
+                      << std::fixed << std::setprecision(6) << repair_weights[last_repair_idx] << ","
+                      << std::fixed << std::setprecision(6) << acceptance_deviation() << ","
+                      << explore_idle_iter << ","
+                      << std::fixed << std::setprecision(2) << instance->get_evals() << ","
+                      << duration.count()
+                      << "\n";
+}
+
+void BasinSearch::log_lahc_window(const long window_id,
+                                  const long window_size,
+                                  const long window_moves,
+                                  const long window_follower_runs) {
+    if (window_size <= 0) return;
+
+    refresh_duration();
+
+    Indicators metrics;
+    calculate_statistical_indicators(history_list, metrics);
+    const double ratio = static_cast<double>(window_moves) / static_cast<double>(window_size);
+
+    log_lahc_trace << cycle_idx << ","
+                   << window_id << ","
+                   << lahc_iter << ","
+                   << iter_global << ","
+                   << window_size << ","
+                   << window_moves << ","
+                   << window_follower_runs << ",";
+
+    write_csv_cost(log_lahc_trace, current->upper_cost);
+    log_lahc_trace << ",";
+    write_csv_cost(log_lahc_trace, last_basin_upper_cost);
+    log_lahc_trace << ",";
+    write_csv_cost(log_lahc_trace, global_best_upper->upper_cost);
+    log_lahc_trace << ",";
+    write_csv_cost(log_lahc_trace, global_best_lower->lower_cost);
+    log_lahc_trace << ","
+                   << lahc_idle_iter << ","
+                   << std::fixed << std::setprecision(6) << ratio << ","
+                   << std::fixed << std::setprecision(3) << metrics.min << ","
+                   << std::fixed << std::setprecision(3) << metrics.max << ","
+                   << std::fixed << std::setprecision(3) << metrics.avg << ","
+                   << std::fixed << std::setprecision(3) << metrics.std << ","
+                   << std::fixed << std::setprecision(2) << instance->get_evals() << ","
+                   << duration.count()
+                   << "\n";
 }
 
 void BasinSearch::open_log_for_evolution() {
@@ -1509,75 +1567,4 @@ void BasinSearch::save_log_for_profile() const {
     log_profile << "\n";
 
     leader->write_operator_profile(log_profile);
-}
-
-void BasinSearch::run_profiled_greedy_descent(Individual* ind) {
-    if (enable_logging) {
-        const auto t0 = std::chrono::high_resolution_clock::now();
-        leader->greedy_descent(ind);
-        prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-    } else {
-        leader->greedy_descent(ind);
-    }
-}
-
-void BasinSearch::log_cycle_candidate_selected() {
-    if (!enable_logging) return;
-
-    log_event("cycle", 0L, "candidate_selected",
-              last_selected_upper_cost,
-              last_selected_lower_cost,
-              static_cast<double>(last_candidate_count),
-              last_archive_similarity,
-              last_candidate_selection_mode);
-}
-
-void BasinSearch::log_cycle_end() {
-    if (!enable_logging) return;
-
-    log_event("cycle", 0L, "cycle_end",
-              last_basin_upper_cost,
-              last_basin_lower_cost,
-              global_best_upper->upper_cost,
-              global_best_lower->lower_cost,
-              last_seed_label);
-    refresh_duration();
-    flush_row_into_evol_log();
-}
-
-void BasinSearch::run_bootstrap() {
-    explore_iter = 0L;
-    explore_idle_iter = 0L;
-    last_candidate_count = 1;
-    last_candidate_selection_mode = "bootstrap";
-    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
-    last_selected_upper_cost = current->upper_cost;
-    last_selected_lower_cost = current->lower_cost;
-    last_basin_upper_cost = current->upper_cost;
-    last_basin_lower_cost = current->lower_cost;
-
-    if (within_global_budget()) {
-        const double bootstrap_upper_before = current->upper_cost;
-        run_profiled_greedy_descent(current.get());
-
-        update_global_bests(*current, false);
-        last_selected_upper_cost = current->upper_cost;
-        last_selected_lower_cost = current->lower_cost;
-        last_basin_upper_cost = current->upper_cost;
-        last_basin_lower_cost = current->lower_cost;
-        if (enable_logging) {
-            log_event("cycle", 0L, "bootstrap_greedy",
-                      current->upper_cost,
-                      current->lower_cost,
-                      bootstrap_upper_before,
-                      current->upper_cost,
-                      "cycle1_skip_alns");
-        }
-    }
-
-    log_cycle_candidate_selected();
-
-    run_lahc_stage(*current);
-
-    log_cycle_end();
 }
