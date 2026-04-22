@@ -53,6 +53,7 @@ public:
 
     double run() override;
     void initialize_heuristic() override;
+    void restart_heuristic();
     void run_heuristic() override;
 
     void open_log_for_evolution() override;
@@ -158,7 +159,6 @@ private:
     double last_basin_lower_cost;
     double last_archive_similarity;
 
-    double prof_seed_sec;
     double prof_leader_greedy_sec;
     double prof_lahc_neigh_sec;
     double prof_follower_run_sec;
@@ -234,6 +234,11 @@ private:
     [[nodiscard]] static double calc_signature_similarity(const std::vector<uint64_t>& lhs_sig,
                                                           const std::vector<uint64_t>& rhs_sig);
     [[nodiscard]] double calc_edge_similarity(const Individual& lhs, const Individual& rhs) const;
+
+    void run_profiled_greedy_descent(Individual* ind);
+    void log_cycle_candidate_selected();
+    void log_cycle_end();
+    void run_bootstrap();
 
     void run_alns_stage(const Individual& seed_solution);
     void run_lahc_stage(const Individual& seed_solution);
