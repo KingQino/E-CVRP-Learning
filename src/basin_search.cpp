@@ -12,6 +12,31 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+constexpr double kBootstrapQualityWeight = 0.65;
+constexpr double kBootstrapDiversityWeight = 0.35;
+constexpr double kBootstrapSimilarityPenaltyWeight = 0.50;
+
+int calc_adaptive_bootstrap_screen_pool_size(const Case& instance) {
+    return std::clamp(12 + instance.num_customer_ / 20, 14, 48);
+}
+
+int calc_adaptive_bootstrap_keep_count(const int screen_pool_size) {
+    return std::clamp(2 + screen_pool_size / 4, 4, 12);
+}
+
+double calc_adaptive_bootstrap_diversity_threshold(const Case& instance) {
+    const double size_ratio = std::clamp(static_cast<double>(instance.num_customer_) / 1000.0, 0.0, 1.0);
+    return 0.78 + 0.06 * size_ratio;
+}
+
+int calc_bootstrap_elite_keep_count(const int shortlist_size) {
+    if (shortlist_size >= 10) return 3;
+    if (shortlist_size >= 6) return 2;
+    return 1;
+}
+} // namespace
+
 BasinSearch::BasinCandidate::BasinCandidate(Case* instance, Preprocessor* preprocessor)
     : solution(std::make_unique<Individual>(instance, preprocessor)),
       signature(),
@@ -78,9 +103,21 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     promising_candidate_count = preprocessor->params.basin_num_candidates;
     guided_restart_probability = preprocessor->params.basin_guided_restart_probability;
     diversity_similarity_threshold = preprocessor->params.basin_diversity_threshold;
-    bootstrap_screen_pool_size = std::max(1, preprocessor->params.basin_bootstrap_screen_pool_size);
-    bootstrap_keep_count = std::clamp(preprocessor->params.basin_bootstrap_keep_count, 1, bootstrap_screen_pool_size);
-    bootstrap_diversity_threshold = std::clamp(preprocessor->params.basin_bootstrap_diversity_threshold, 0.0, 1.0);
+
+    const int adaptive_bootstrap_pool_size = calc_adaptive_bootstrap_screen_pool_size(*instance);
+    bootstrap_screen_pool_size = preprocessor->params.basin_bootstrap_pool_overridden
+        ? std::max(1, preprocessor->params.basin_bootstrap_screen_pool_size)
+        : adaptive_bootstrap_pool_size;
+
+    const int adaptive_bootstrap_keep_count = calc_adaptive_bootstrap_keep_count(bootstrap_screen_pool_size);
+    bootstrap_keep_count = preprocessor->params.basin_bootstrap_keep_overridden
+        ? std::clamp(preprocessor->params.basin_bootstrap_keep_count, 1, bootstrap_screen_pool_size)
+        : std::clamp(adaptive_bootstrap_keep_count, 1, bootstrap_screen_pool_size);
+
+    const double adaptive_bootstrap_diversity_threshold = calc_adaptive_bootstrap_diversity_threshold(*instance);
+    bootstrap_diversity_threshold = preprocessor->params.basin_bootstrap_diversity_overridden
+        ? std::clamp(preprocessor->params.basin_bootstrap_diversity_threshold, 0.0, 1.0)
+        : adaptive_bootstrap_diversity_threshold;
 
     history_noise = std::uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub);
 
@@ -987,63 +1024,91 @@ void BasinSearch::run_bootstrap_stage(Individual* bootstrap_seed) {
                   "two_phase_sweep");
     }
 
-    std::vector<BasinCandidate> shortlist;
-    shortlist.reserve(std::min(bootstrap_keep_count, static_cast<int>(screen_pool.size())));
+    const int shortlist_target = std::min(bootstrap_keep_count, static_cast<int>(screen_pool.size()));
+    const int elite_keep_count = std::min(shortlist_target, calc_bootstrap_elite_keep_count(shortlist_target));
+
+    std::vector<int> shortlist_indices;
+    shortlist_indices.reserve(shortlist_target);
     std::vector<bool> selected(screen_pool.size(), false);
 
-    for (int idx = 0; idx < static_cast<int>(screen_pool.size()) &&
-                      static_cast<int>(shortlist.size()) < bootstrap_keep_count; ++idx) {
-        double max_similarity = 0.0;
-        for (const auto& kept_candidate : shortlist) {
-            max_similarity = std::max(max_similarity,
-                                      calc_signature_similarity(screen_pool[idx].signature, kept_candidate.signature));
-        }
-
-        if (!shortlist.empty() && max_similarity >= bootstrap_diversity_threshold - EPSILON) {
-            continue;
-        }
-
+    for (int idx = 0; idx < elite_keep_count; ++idx) {
         selected[idx] = true;
-        shortlist.push_back(std::move(screen_pool[idx]));
+        shortlist_indices.push_back(idx);
 
         if (enable_logging) {
-            log_event("bootstrap", static_cast<long>(shortlist.size()), "bootstrap_screen_selected",
-                      shortlist.back().solution->upper_cost,
-                      shortlist.back().solution->lower_cost,
+            log_event("bootstrap", static_cast<long>(shortlist_indices.size()), "bootstrap_screen_selected",
+                      screen_pool[idx].solution->upper_cost,
+                      screen_pool[idx].solution->lower_cost,
                       static_cast<double>(idx + 1),
-                      max_similarity,
-                      "diverse");
+                      0.0,
+                      "elite");
         }
     }
 
-    for (int idx = 0; idx < static_cast<int>(screen_pool.size()) &&
-                      static_cast<int>(shortlist.size()) < bootstrap_keep_count; ++idx) {
-        if (selected[idx] || screen_pool[idx].solution == nullptr) continue;
+    const double best_upper = screen_pool.front().solution->upper_cost;
+    const double worst_upper = screen_pool.back().solution->upper_cost;
+    const double cost_span = std::max(worst_upper - best_upper, EPSILON);
 
-        double max_similarity = 0.0;
-        for (const auto& kept_candidate : shortlist) {
-            max_similarity = std::max(max_similarity,
-                                      calc_signature_similarity(screen_pool[idx].signature, kept_candidate.signature));
+    while (static_cast<int>(shortlist_indices.size()) < shortlist_target) {
+        int best_idx = -1;
+        double best_score = -std::numeric_limits<double>::infinity();
+        double best_similarity = 0.0;
+
+        for (int idx = 0; idx < static_cast<int>(screen_pool.size()); ++idx) {
+            if (selected[idx]) continue;
+
+            double max_similarity = 0.0;
+            for (const int kept_idx : shortlist_indices) {
+                max_similarity = std::max(max_similarity,
+                                          calc_signature_similarity(screen_pool[idx].signature, screen_pool[kept_idx].signature));
+            }
+
+            const double quality_score = 1.0 - std::clamp((screen_pool[idx].solution->upper_cost - best_upper) / cost_span,
+                                                          0.0, 1.0);
+            const double diversity_score = shortlist_indices.empty() ? 1.0 : (1.0 - max_similarity);
+            const double similarity_penalty = std::max(0.0, max_similarity - bootstrap_diversity_threshold);
+            const double combined_score = kBootstrapQualityWeight * quality_score +
+                                          kBootstrapDiversityWeight * diversity_score -
+                                          kBootstrapSimilarityPenaltyWeight * similarity_penalty;
+
+            const bool better_score = combined_score > best_score + EPSILON;
+            const bool same_score = std::fabs(combined_score - best_score) <= EPSILON;
+            const bool better_tie_break = best_idx < 0 ||
+                (same_score && (candidate_is_better(screen_pool[idx], screen_pool[best_idx]) ||
+                                (std::fabs(max_similarity - best_similarity) > EPSILON &&
+                                 max_similarity < best_similarity)));
+
+            if (better_score || better_tie_break) {
+                best_idx = idx;
+                best_score = combined_score;
+                best_similarity = max_similarity;
+            }
         }
 
-        selected[idx] = true;
-        shortlist.push_back(std::move(screen_pool[idx]));
+        if (best_idx < 0) break;
+
+        selected[best_idx] = true;
+        shortlist_indices.push_back(best_idx);
 
         if (enable_logging) {
-            log_event("bootstrap", static_cast<long>(shortlist.size()), "bootstrap_screen_selected",
-                      shortlist.back().solution->upper_cost,
-                      shortlist.back().solution->lower_cost,
-                      static_cast<double>(idx + 1),
-                      max_similarity,
-                      "fallback_upper");
+            log_event("bootstrap", static_cast<long>(shortlist_indices.size()), "bootstrap_screen_selected",
+                      screen_pool[best_idx].solution->upper_cost,
+                      screen_pool[best_idx].solution->lower_cost,
+                      static_cast<double>(best_idx + 1),
+                      best_similarity,
+                      best_similarity > bootstrap_diversity_threshold + EPSILON ? "diverse_penalized" : "diverse_ranked");
         }
     }
 
-    if (shortlist.empty()) {
-        *bootstrap_seed = *screen_pool.front().solution;
-        bootstrap_seed->lower_cost = std::numeric_limits<double>::max();
-        last_candidate_count = 1;
-        return;
+    if (shortlist_indices.empty()) {
+        shortlist_indices.push_back(0);
+        selected[0] = true;
+    }
+
+    std::vector<BasinCandidate> shortlist;
+    shortlist.reserve(shortlist_indices.size());
+    for (const int idx : shortlist_indices) {
+        shortlist.push_back(std::move(screen_pool[idx]));
     }
 
     *bootstrap_seed = *shortlist.front().solution;
@@ -1643,6 +1708,12 @@ void BasinSearch::save_log_for_profile() const {
     log_profile << "best_upper_cost=" << std::fixed << std::setprecision(6) << global_best_upper->upper_cost << "\n";
     log_profile << "best_lower_cost=" << std::fixed << std::setprecision(6) << global_best_lower->lower_cost << "\n";
     log_profile << "diversity_threshold=" << std::fixed << std::setprecision(6) << diversity_similarity_threshold << "\n";
+    log_profile << "bootstrap_screen_pool_size=" << bootstrap_screen_pool_size << "\n";
+    log_profile << "bootstrap_keep_count=" << bootstrap_keep_count << "\n";
+    log_profile << "bootstrap_diversity_threshold=" << std::fixed << std::setprecision(6) << bootstrap_diversity_threshold << "\n";
+    log_profile << "bootstrap_pool_source=" << (preprocessor->params.basin_bootstrap_pool_overridden ? "manual" : "adaptive") << "\n";
+    log_profile << "bootstrap_keep_source=" << (preprocessor->params.basin_bootstrap_keep_overridden ? "manual" : "adaptive") << "\n";
+    log_profile << "bootstrap_diversity_source=" << (preprocessor->params.basin_bootstrap_diversity_overridden ? "manual" : "adaptive") << "\n";
     log_profile << "explored_basin_archive_size=" << kExploredBasinArchiveSize << "\n";
     log_profile << "\n";
 

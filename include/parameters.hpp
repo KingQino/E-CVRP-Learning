@@ -53,6 +53,9 @@ struct Parameters {
     int basin_bootstrap_screen_pool_size; // BasinSearch: number of random seeds screened in cycle 1 bootstrap
     int basin_bootstrap_keep_count;     // BasinSearch: number of screened candidates fully greedified in cycle 1 bootstrap
     double basin_bootstrap_diversity_threshold; // BasinSearch: diversity threshold used when forming the bootstrap shortlist
+    bool basin_bootstrap_pool_overridden; // BasinSearch: whether the bootstrap screening pool size was explicitly set by the user
+    bool basin_bootstrap_keep_overridden; // BasinSearch: whether the bootstrap shortlist size was explicitly set by the user
+    bool basin_bootstrap_diversity_overridden; // BasinSearch: whether the bootstrap shortlist diversity threshold was explicitly set by the user
 
     // Constructor: Initializes default values
     Parameters() :
@@ -91,6 +94,9 @@ struct Parameters {
         basin_bootstrap_screen_pool_size = 24;
         basin_bootstrap_keep_count = 8;
         basin_bootstrap_diversity_threshold = 0.90;
+        basin_bootstrap_pool_overridden = false;
+        basin_bootstrap_keep_overridden = false;
+        basin_bootstrap_diversity_overridden = false;
     }
 };
 

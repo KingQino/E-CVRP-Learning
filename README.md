@@ -79,6 +79,9 @@
      -basin_candidates [int]: BasinSearch promising basin candidates returned per cycle (default: 5)
      -basin_guided_prob [double] : BasinSearch guided restart probability (default: 0.80)
      -basin_diversity [double]   : BasinSearch incumbent-similarity threshold (default: 0.85)
+     -basin_bootstrap_pool [int] : BasinSearch cycle-1 bootstrap screening pool size (default: adaptive by instance size, about 14-48)
+     -basin_bootstrap_keep [int] : BasinSearch cycle-1 bootstrap shortlist size for full greedy descent (default: adaptive by instance size/pool)
+     -basin_bootstrap_diversity [double] : BasinSearch bootstrap shortlist diversity threshold (default: adaptive by instance size, about 0.78-0.84)
    /* ===============================================================================*/
    ```
 

@@ -57,6 +57,9 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     EXPECT_EQ(params.basin_bootstrap_screen_pool_size, 30);
     EXPECT_EQ(params.basin_bootstrap_keep_count, 9);
     EXPECT_DOUBLE_EQ(params.basin_bootstrap_diversity_threshold, 0.92);
+    EXPECT_TRUE(params.basin_bootstrap_pool_overridden);
+    EXPECT_TRUE(params.basin_bootstrap_keep_overridden);
+    EXPECT_TRUE(params.basin_bootstrap_diversity_overridden);
 
     EXPECT_TRUE(output.find("[INFO] Default data path:") != std::string::npos);
     EXPECT_TRUE(output.find("[INFO] Default stats path:") != std::string::npos);
