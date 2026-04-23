@@ -22,28 +22,28 @@ public:
     bool enable_logging;
     int stop_criteria;
 
-    long iter_global;
-    long cycle_idx;
-    long guided_restart_count;
-    long random_restart_count;
+    long iter_global;            // Unified iteration counter across ALNS and LAHC.
+    long cycle_idx;              // Restart-cycle counter; bootstrap runs before the first increment.
+    long guided_restart_count;   // Restart cycles seeded from the follower-evaluated incumbent.
+    long random_restart_count;   // Restart cycles seeded from a freshly constructed solution.
 
-    long explore_iter;
-    long explore_idle_iter;
-    long lahc_iter;
-    long lahc_idle_iter;
-    long explore_total_iters;
-    long lahc_total_iters;
+    long alns_iter;              // Iterations completed in the current ALNS stage.
+    long alns_idle_iter;         // Consecutive ALNS iterations without a new stage best.
+    long alns_total_iters;       // Total ALNS iterations across all restart cycles.
+    long lahc_iter;              // Iterations completed in the current LAHC stage.
+    long lahc_idle_iter;         // Consecutive LAHC iterations without a strict upper-cost improvement.
+    long lahc_total_iters;       // Total LAHC iterations across all restart cycles.
 
-    long history_length;
-    double num_successful_moves_per_history;
-    double ratio_successful_moves;
-    double low_opt_trigger_margin;
-    vector<double> history_list;
+    long history_length;         // LAHC acceptance-history window size.
+    double num_successful_moves_per_history; // Successful LAHC moves counted in the current history window.
+    double ratio_successful_moves;           // Success ratio measured over the most recent LAHC history window.
+    double low_opt_trigger_margin;           // Upper-cost threshold that triggers follower evaluation in LAHC.
+    vector<double> history_list; // LAHC acceptance history window.
 
-    std::unique_ptr<Individual> current;
-    std::unique_ptr<Individual> alns_candidate;
-    std::unique_ptr<Individual> global_best_upper;
-    std::unique_ptr<Individual> global_best_lower;
+    std::unique_ptr<Individual> current;           // Incumbent manipulated by the active stage.
+    std::unique_ptr<Individual> alns_candidate;    // Scratch solution rebuilt inside ALNS.
+    std::unique_ptr<Individual> global_best_upper; // Best upper-level routing structure seen so far.
+    std::unique_ptr<Individual> global_best_lower; // Best follower-evaluated solution seen so far.
 
     Initializer* initializer;
     LeaderSingle* leader;
@@ -120,20 +120,20 @@ private:
     };
 
     // Tunable BasinSearch parameters.
-    double start_deviation;
-    double adaptive_decay;
-    double adaptive_score_accepted;
-    double adaptive_score_improved;
-    double adaptive_score_global_best;
-    double min_destroy_ratio;
-    double max_destroy_ratio;
-    int min_destroy_abs;
-    int max_destroy_abs;
-    double geo_destroy_rand_factor;
-    double history_destroy_rand_factor;
-    double repair_rand_factor;
+    double start_deviation;          // Initial acceptance slack used by the ALNS acceptance test.
+    double adaptive_decay;           // Exponential smoothing factor for destroy/repair operator weights.
+    double adaptive_score_accepted;  // Reward assigned when an ALNS candidate is accepted.
+    double adaptive_score_improved;  // Reward assigned when an accepted ALNS candidate improves the incumbent.
+    double adaptive_score_global_best; // Reward assigned when ALNS finds a new global upper best.
+    double min_destroy_ratio;        // Lower destroy-size bound as a fraction of customers.
+    double max_destroy_ratio;        // Upper destroy-size bound as a fraction of customers.
+    int min_destroy_abs;             // Lower destroy-size bound in absolute customer count.
+    int max_destroy_abs;             // Upper destroy-size bound in absolute customer count.
+    double geo_destroy_rand_factor;  // Bias controlling how strongly geo destroy prefers close neighbors.
+    double history_destroy_rand_factor; // Bias controlling how strongly history destroy prefers high-score nodes.
+    double repair_rand_factor;       // Randomization strength used by the randomized regret-2 repair.
 
-    int explore_idle_limit;
+    int alns_idle_limit;         // ALNS idle iterations allowed before switching to LAHC.
     int promising_candidate_count;
     double guided_restart_probability;
     double diversity_similarity_threshold;
@@ -149,12 +149,12 @@ private:
     std::array<double, kNumDestroyMethods> destroy_time_sec;
     std::array<double, kNumRepairMethods> repair_time_sec;
 
-    std::vector<std::vector<double>> best_arc_cost;
-    std::vector<BasinCandidate> promising_candidates;
-    std::vector<ExploredBasinRep> explored_basin_archive;
+    std::vector<std::vector<double>> best_arc_cost; // Best upper cost seen for each directed arc.
+    std::vector<BasinCandidate> promising_candidates;   // ALNS basins waiting for LAHC intensification.
+    std::vector<ExploredBasinRep> explored_basin_archive; // Recently explored basins kept for diversity checks.
 
     // Per-cycle snapshots used by summaries and traces.
-    double stage_best_upper_cost;
+    double stage_best_upper_cost; // Best upper cost found in the current ALNS stage.
     int last_destroy_idx;
     int last_repair_idx;
     string last_seed_label;
@@ -174,7 +174,7 @@ private:
     long prof_lahc_neigh_calls;
     long prof_follower_run_calls;
 
-    std::ofstream log_explore_trace;
+    std::ofstream log_alns_trace;
     std::ofstream log_lahc_trace;
     std::ofstream log_events;
 

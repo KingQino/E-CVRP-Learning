@@ -370,7 +370,7 @@
 - Per-run logs
 
   - Cycle summary: `stats/[Algorithm]/[Instance]/[Seed]/cycle_summary.csv`
-  - ALNS trace: `stats/[Algorithm]/[Instance]/[Seed]/explore_trace.[Instance].csv`
+  - ALNS trace: `stats/[Algorithm]/[Instance]/[Seed]/alns_trace.[Instance].csv`
   - LAHC trace: `stats/[Algorithm]/[Instance]/[Seed]/lahc_trace.[Instance].csv`
   - Key events: `stats/[Algorithm]/[Instance]/[Seed]/events.csv`
   - Final solution: `stats/[Algorithm]/[Instance]/[Seed]/solution.[Instance].txt`
