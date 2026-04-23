@@ -348,34 +348,57 @@ void BasinSearch::destroy_geo(WorkingSolution& work) {
 
     vector<int> selected;
     selected.reserve(n_remove);
+    std::vector<bool> is_customer_remaining(instance->problem_size_, false);
+    for (const int customer : remaining_customers) {
+        is_customer_remaining[customer] = true;
+    }
 
+    int remaining_count = static_cast<int>(remaining_customers.size());
     {
         std::uniform_int_distribution<int> dist(0, static_cast<int>(remaining_customers.size()) - 1);
         const int idx = dist(random_engine);
-        selected.push_back(remaining_customers[idx]);
-        remaining_customers[idx] = remaining_customers.back();
-        remaining_customers.pop_back();
+        const int seed_customer = remaining_customers[idx];
+        selected.push_back(seed_customer);
+        is_customer_remaining[seed_customer] = false;
+        --remaining_count;
     }
 
-    while (static_cast<int>(selected.size()) < n_remove && !remaining_customers.empty()) {
+    while (static_cast<int>(selected.size()) < n_remove && remaining_count > 0) {
         std::uniform_int_distribution<int> removed_dist(0, static_cast<int>(selected.size()) - 1);
         const int anchor = selected[removed_dist(random_engine)];
 
-        vector<pair<double, int>> dist_to_anchor;
-        dist_to_anchor.reserve(remaining_customers.size());
-        for (int idx = 0; idx < static_cast<int>(remaining_customers.size()); ++idx) {
-            dist_to_anchor.emplace_back(instance->get_distance(anchor, remaining_customers[idx]), idx);
+        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), geo_destroy_rand_factor) *
+            static_cast<double>(remaining_count - 1));
+
+        int chosen_customer = -1;
+        int valid_rank = 0;
+        const auto& nearby_customers = preprocessor->sorted_nearby_customers_[anchor];
+        for (const int customer : nearby_customers) {
+            if (!is_customer_remaining[customer]) {
+                continue;
+            }
+            if (valid_rank == offset) {
+                chosen_customer = customer;
+                break;
+            }
+            ++valid_rank;
         }
 
-        std::sort(dist_to_anchor.begin(), dist_to_anchor.end(),
-            [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+        if (chosen_customer < 0) {
+            for (const int customer : remaining_customers) {
+                if (is_customer_remaining[customer]) {
+                    chosen_customer = customer;
+                    break;
+                }
+            }
+            if (chosen_customer < 0) {
+                break;
+            }
+        }
 
-        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), geo_destroy_rand_factor) *
-            static_cast<double>(dist_to_anchor.size() - 1));
-        const int chosen_idx = dist_to_anchor[offset].second;
-        selected.push_back(remaining_customers[chosen_idx]);
-        remaining_customers[chosen_idx] = remaining_customers.back();
-        remaining_customers.pop_back();
+        selected.push_back(chosen_customer);
+        is_customer_remaining[chosen_customer] = false;
+        --remaining_count;
     }
 
     remove_customers_from_routes(work, selected);
