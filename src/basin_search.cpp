@@ -550,19 +550,19 @@ void BasinSearch::destroy_history(WorkingSolution& work) {
         }
     }
 
+    // Scores stay fixed during one destroy call, so a single initial sort is enough.
+    std::sort(candidates.begin(), candidates.end(),
+        [](const HistoryCandidate& lhs, const HistoryCandidate& rhs) { return lhs.score > rhs.score; });
+
     const int n_remove = std::min(calc_destroy_count(), static_cast<int>(candidates.size()));
     vector<int> selected;
     selected.reserve(n_remove);
 
     while (static_cast<int>(selected.size()) < n_remove && !candidates.empty()) {
-        std::sort(candidates.begin(), candidates.end(),
-            [](const HistoryCandidate& lhs, const HistoryCandidate& rhs) { return lhs.score > rhs.score; });
-
         const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), history_destroy_rand_factor) *
             static_cast<double>(candidates.size() - 1));
         selected.push_back(candidates[offset].customer);
-        candidates[offset] = candidates.back();
-        candidates.pop_back();
+        candidates.erase(candidates.begin() + offset);
     }
 
     remove_customers_from_routes(work, selected);
