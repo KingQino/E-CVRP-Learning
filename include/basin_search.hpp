@@ -65,6 +65,21 @@ public:
     void save_log_for_profile() const;
 
 private:
+    // Reusable scratch buffers for hot ALNS operator paths.
+    struct HistoryDestroyCandidate {
+        int customer;
+        double score;
+    };
+    struct ScratchBuffers {
+        vector<int> customer_pool;
+        vector<int> selected_customers;
+        vector<int> rebuilt_demands;
+        vector<vector<int>> rebuilt_routes;
+        vector<char> node_marks;
+        vector<HistoryDestroyCandidate> history_candidates;
+    };
+
+
     // Lightweight route containers used during ruin-and-recreate.
     struct WorkingSolution {
         vector<vector<int>> routes;
@@ -153,6 +168,7 @@ private:
     std::vector<std::vector<double>> best_arc_cost; // Best upper cost seen for each directed arc.
     std::vector<BasinCandidate> promising_candidates;   // ALNS basins waiting for LAHC intensification.
     std::vector<ExploredBasinRep> explored_basin_archive; // Recently explored basins kept for diversity checks.
+    ScratchBuffers scratch_buffers;
 
     // Per-cycle snapshots used by summaries and traces.
     double stage_best_upper_cost; // Best upper cost found in the current ALNS stage.
@@ -196,7 +212,7 @@ private:
     static void export_working_solution(const Individual* ind, WorkingSolution& work);
     void load_working_solution(Individual* ind, const WorkingSolution& work) const;
     int calc_destroy_count();
-    void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers) const;
+    void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers);
     void destroy_random(WorkingSolution& work);
     void destroy_geo(WorkingSolution& work);
     void destroy_history(WorkingSolution& work);
@@ -228,10 +244,8 @@ private:
 
     // Logging and profiling output.
     static void write_csv_cost(std::ostream& os, double value);
-    void log_event(const char* phase, long phase_iter, const char* event, double upper_cost, double lower_cost,
-        double value1, double value2, const std::string& detail);
-    void log_alns_iteration(long removed_count, bool candidate_built, double candidate_upper_before_ls,
-        double candidate_upper_after_ls, bool accepted, bool improved, bool new_best_upper);
+    void log_event(const char* phase, long phase_iter, const char* event, double upper_cost, double lower_cost, double value1, double value2, const std::string& detail);
+    void log_alns_iteration(long removed_count, bool candidate_built, double candidate_upper_before_ls, double candidate_upper_after_ls, bool accepted, bool improved, bool new_best_upper);
     void log_lahc_window(long window_id, long window_size, long window_moves, long window_follower_runs);
 };
 

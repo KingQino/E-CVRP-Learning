@@ -105,6 +105,13 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     prof_lahc_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
 
+    scratch_buffers.customer_pool.reserve(instance->num_customer_);
+    scratch_buffers.selected_customers.reserve(instance->num_customer_);
+    scratch_buffers.rebuilt_demands.reserve(preprocessor->route_cap_);
+    scratch_buffers.rebuilt_routes.reserve(preprocessor->route_cap_);
+    scratch_buffers.node_marks.reserve(instance->problem_size_);
+    scratch_buffers.history_candidates.reserve(instance->num_customer_);
+
     reset_adaptive_state();
 }
 
@@ -393,21 +400,28 @@ int BasinSearch::calc_destroy_count() {
     return destroy_dist(random_engine);
 }
 
-void BasinSearch::remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers) const {
+void BasinSearch::remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers) {
     if (selected_customers.empty()) return;
 
-    std::vector<bool> is_removed(instance->problem_size_, false);
+    auto& is_removed = scratch_buffers.node_marks;
+    if (static_cast<int>(is_removed.size()) != instance->problem_size_) {
+        is_removed.assign(instance->problem_size_, 0);
+    } else {
+        std::fill(is_removed.begin(), is_removed.end(), 0);
+    }
     work.removed_customers.clear();
     work.removed_customers.reserve(selected_customers.size());
     for (const int customer : selected_customers) {
         if (!is_removed[customer]) {
-            is_removed[customer] = true;
+            is_removed[customer] = 1;
             work.removed_customers.push_back(customer);
         }
     }
 
-    vector<vector<int>> new_routes;
-    vector<int> new_demands;
+    auto& new_routes = scratch_buffers.rebuilt_routes;
+    auto& new_demands = scratch_buffers.rebuilt_demands;
+    new_routes.clear();
+    new_demands.clear();
     double new_total_cost = 0.0;
     new_routes.reserve(work.routes.size());
     new_demands.reserve(work.route_demands.size());
@@ -433,14 +447,17 @@ void BasinSearch::remove_customers_from_routes(WorkingSolution& work, const vect
         }
     }
 
-    work.routes = std::move(new_routes);
-    work.route_demands = std::move(new_demands);
+    work.routes.swap(new_routes);
+    work.route_demands.swap(new_demands);
     work.total_cost = new_total_cost;
 }
 
 void BasinSearch::destroy_random(WorkingSolution& work) {
-    vector<int> assigned_customers;
-    assigned_customers.reserve(instance->num_customer_);
+    auto& assigned_customers = scratch_buffers.customer_pool;
+    auto& selected = scratch_buffers.selected_customers;
+    assigned_customers.clear();
+    selected.clear();
+
     for (const auto& route : work.routes) {
         for (int pos = 1; pos < static_cast<int>(route.size()) - 1; ++pos) {
             assigned_customers.push_back(route[pos]);
@@ -448,7 +465,6 @@ void BasinSearch::destroy_random(WorkingSolution& work) {
     }
 
     const int n_remove = std::min(calc_destroy_count(), static_cast<int>(assigned_customers.size()));
-    vector<int> selected;
     selected.reserve(n_remove);
 
     for (int removed = 0; removed < n_remove && !assigned_customers.empty(); ++removed) {
@@ -463,8 +479,12 @@ void BasinSearch::destroy_random(WorkingSolution& work) {
 }
 
 void BasinSearch::destroy_geo(WorkingSolution& work) {
-    vector<int> remaining_customers;
-    remaining_customers.reserve(instance->num_customer_);
+    auto& remaining_customers = scratch_buffers.customer_pool;
+    auto& selected = scratch_buffers.selected_customers;
+    auto& is_customer_remaining = scratch_buffers.node_marks;
+    remaining_customers.clear();
+    selected.clear();
+
     for (const auto& route : work.routes) {
         for (int pos = 1; pos < static_cast<int>(route.size()) - 1; ++pos) {
             remaining_customers.push_back(route[pos]);
@@ -477,11 +497,14 @@ void BasinSearch::destroy_geo(WorkingSolution& work) {
         return;
     }
 
-    vector<int> selected;
     selected.reserve(n_remove);
-    std::vector<bool> is_customer_remaining(instance->problem_size_, false);
+    if (static_cast<int>(is_customer_remaining.size()) != instance->problem_size_) {
+        is_customer_remaining.assign(instance->problem_size_, 0);
+    } else {
+        std::fill(is_customer_remaining.begin(), is_customer_remaining.end(), 0);
+    }
     for (const int customer : remaining_customers) {
-        is_customer_remaining[customer] = true;
+        is_customer_remaining[customer] = 1;
     }
 
     int remaining_count = static_cast<int>(remaining_customers.size());
@@ -490,7 +513,7 @@ void BasinSearch::destroy_geo(WorkingSolution& work) {
         const int idx = dist(random_engine);
         const int seed_customer = remaining_customers[idx];
         selected.push_back(seed_customer);
-        is_customer_remaining[seed_customer] = false;
+        is_customer_remaining[seed_customer] = 0;
         --remaining_count;
     }
 
@@ -528,7 +551,7 @@ void BasinSearch::destroy_geo(WorkingSolution& work) {
         }
 
         selected.push_back(chosen_customer);
-        is_customer_remaining[chosen_customer] = false;
+        is_customer_remaining[chosen_customer] = 0;
         --remaining_count;
     }
 
@@ -536,13 +559,10 @@ void BasinSearch::destroy_geo(WorkingSolution& work) {
 }
 
 void BasinSearch::destroy_history(WorkingSolution& work) {
-    struct HistoryCandidate {
-        int customer;
-        double score;
-    };
-
-    vector<HistoryCandidate> candidates;
-    candidates.reserve(instance->num_customer_);
+    auto& candidates = scratch_buffers.history_candidates;
+    auto& selected = scratch_buffers.selected_customers;
+    candidates.clear();
+    selected.clear();
 
     for (const auto& route : work.routes) {
         for (int pos = 1; pos < static_cast<int>(route.size()) - 1; ++pos) {
@@ -556,10 +576,9 @@ void BasinSearch::destroy_history(WorkingSolution& work) {
 
     // Scores stay fixed during one destroy call, so a single initial sort is enough.
     std::sort(candidates.begin(), candidates.end(),
-        [](const HistoryCandidate& lhs, const HistoryCandidate& rhs) { return lhs.score > rhs.score; });
+        [](const HistoryDestroyCandidate& lhs, const HistoryDestroyCandidate& rhs) { return lhs.score > rhs.score; });
 
     const int n_remove = std::min(calc_destroy_count(), static_cast<int>(candidates.size()));
-    vector<int> selected;
     selected.reserve(n_remove);
 
     while (static_cast<int>(selected.size()) < n_remove && !candidates.empty()) {
