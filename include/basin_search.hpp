@@ -54,6 +54,8 @@ public:
 
     double run() override;
     void initialize_heuristic() override;
+    void run_bootstrap_cycle();
+    void restart_heuristic();
     void run_heuristic() override;
 
     void open_log_for_evolution() override;
@@ -185,14 +187,12 @@ private:
     void construct_random_seed(Individual* seed_solution) const;
     void prepare_random_seed(Individual* seed_solution) const;
     void prepare_guided_seed(Individual* seed_solution) const;
-    void restart_heuristic();
     void run_profiled_greedy_descent(Individual* ind);
     void log_cycle_candidate_selected();
     void log_cycle_end();
-    void run_bootstrap_cycle();
 
     // Working-solution conversion and ALNS operators.
-    void export_working_solution(const Individual* ind, WorkingSolution& work) const;
+    static void export_working_solution(const Individual* ind, WorkingSolution& work);
     void load_working_solution(Individual* ind, const WorkingSolution& work) const;
     int calc_destroy_count();
     void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers) const;
@@ -227,25 +227,11 @@ private:
 
     // Logging and profiling output.
     static void write_csv_cost(std::ostream& os, double value);
-    void log_event(const char* phase,
-                   long phase_iter,
-                   const char* event,
-                   double upper_cost,
-                   double lower_cost,
-                   double value1,
-                   double value2,
-                   const std::string& detail);
-    void log_explore_iteration(long removed_count,
-                               bool candidate_built,
-                               double candidate_upper_before_ls,
-                               double candidate_upper_after_ls,
-                               bool accepted,
-                               bool improved,
-                               bool new_best_upper);
-    void log_lahc_window(long window_id,
-                         long window_size,
-                         long window_moves,
-                         long window_follower_runs);
+    void log_event(const char* phase, long phase_iter, const char* event, double upper_cost, double lower_cost,
+        double value1, double value2, const std::string& detail);
+    void log_alns_iteration(long removed_count, bool candidate_built, double candidate_upper_before_ls,
+        double candidate_upper_after_ls, bool accepted, bool improved, bool new_best_upper);
+    void log_lahc_window(long window_id, long window_size, long window_moves, long window_follower_runs);
 };
 
 #endif // BASIN_SEARCH_HPP

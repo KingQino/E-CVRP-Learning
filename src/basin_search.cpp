@@ -114,6 +114,172 @@ BasinSearch::~BasinSearch() {
     delete follower;
 }
 
+// Stage runners and high-level orchestration.
+
+double BasinSearch::run() {
+    start = std::chrono::high_resolution_clock::now();
+    duration = std::chrono::duration<double>::zero();
+    iter_global = 0L;
+    cycle_idx = 0L;
+    guided_restart_count = 0L;
+    random_restart_count = 0L;
+    explore_total_iters = 0L;
+    lahc_total_iters = 0L;
+    prof_leader_greedy_sec = 0.0;
+    prof_lahc_neigh_sec = 0.0;
+    prof_follower_run_sec = 0.0;
+    prof_follower_refine_sec = 0.0;
+    prof_lahc_neigh_calls = 0L;
+    prof_follower_run_calls = 0L;
+    explored_basin_archive.clear();
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
+
+    if (enable_logging) {
+        open_log_for_evolution();
+    }
+
+    initialize_heuristic();
+    run_bootstrap_cycle();
+    while (within_global_budget()) {
+        restart_heuristic();
+        run_heuristic();
+    }
+
+    if (preprocessor->params.enable_final_refinement) {
+        if (enable_logging) {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            follower->refine(global_best_lower.get());
+            prof_follower_refine_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        } else {
+            follower->refine(global_best_lower.get());
+        }
+    } else {
+        follower->run_with_variables(global_best_lower.get());
+    }
+
+    if (enable_logging) {
+        close_log_for_evolution();
+        save_log_for_solution();
+        save_log_for_profile();
+    }
+
+    return global_best_lower->lower_cost;
+}
+
+void BasinSearch::initialize_heuristic() {
+    last_seed_label = "init_random";
+    ++random_restart_count;
+    construct_random_seed(current.get());
+    if (enable_logging) {
+        log_event("init", 0L, "restart_seeded",
+                  current->upper_cost,
+                  current->lower_cost,
+                  static_cast<double>(cycle_idx),
+                  0.0,
+                  last_seed_label);
+    }
+}
+
+void BasinSearch::restart_heuristic() {
+    ++cycle_idx;
+
+    const bool use_guided_restart = global_best_lower->lower_cost < std::numeric_limits<double>::max() / 4.0 &&
+        uniform_real_dist(random_engine) < guided_restart_probability;
+
+    if (use_guided_restart) {
+        last_seed_label = "guided";
+        ++guided_restart_count;
+        prepare_guided_seed(current.get());
+        update_global_bests(*current, true);
+    } else {
+        last_seed_label = "random";
+        ++random_restart_count;
+        prepare_random_seed(current.get());
+        update_global_bests(*current, false);
+    }
+
+    if (enable_logging) {
+        log_event("init", 0L, "restart_seeded",
+                  current->upper_cost,
+                  current->lower_cost,
+                  static_cast<double>(cycle_idx),
+                  use_guided_restart ? 1.0 : 0.0,
+                  last_seed_label);
+    }
+}
+
+void BasinSearch::run_bootstrap_cycle() {
+    explore_iter = 0L;
+    explore_idle_iter = 0L;
+    last_candidate_count = 1;
+    last_candidate_selection_mode = "bootstrap";
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
+    last_selected_upper_cost = current->upper_cost;
+    last_selected_lower_cost = current->lower_cost;
+    last_basin_upper_cost = current->upper_cost;
+    last_basin_lower_cost = current->lower_cost;
+
+    if (within_global_budget()) {
+        const double bootstrap_upper_before = current->upper_cost;
+        run_profiled_greedy_descent(current.get());
+
+        update_global_bests(*current, false);
+        last_selected_upper_cost = current->upper_cost;
+        last_selected_lower_cost = current->lower_cost;
+        last_basin_upper_cost = current->upper_cost;
+        last_basin_lower_cost = current->lower_cost;
+        if (enable_logging) {
+            log_event("cycle", 0L, "bootstrap_greedy",
+                      current->upper_cost,
+                      current->lower_cost,
+                      bootstrap_upper_before,
+                      current->upper_cost,
+                      "cycle1_skip_alns");
+        }
+    }
+
+    log_cycle_candidate_selected();
+    run_lahc_stage(*current);
+    log_cycle_end();
+}
+
+void BasinSearch::run_heuristic() {
+    run_alns_stage(*current);
+
+    last_candidate_count = static_cast<int>(promising_candidates.size());
+
+    BasinCandidate* selected_candidate = select_basin_candidate();
+    if (selected_candidate == nullptr) return;
+
+    last_selected_upper_cost = selected_candidate->solution->upper_cost;
+    last_selected_lower_cost = selected_candidate->solution->lower_cost;
+    log_cycle_candidate_selected();
+
+    if (within_global_budget()) {
+        const double selected_upper_before_greedy = selected_candidate->solution->upper_cost;
+        run_profiled_greedy_descent(selected_candidate->solution.get());
+
+        selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
+        update_global_bests(*selected_candidate->solution, false);
+
+        last_selected_upper_cost = selected_candidate->solution->upper_cost;
+        last_selected_lower_cost = selected_candidate->solution->lower_cost;
+
+        if (enable_logging) {
+            log_event("cycle", 0L, "candidate_greedy",
+                      selected_candidate->solution->upper_cost,
+                      selected_candidate->solution->lower_cost,
+                      selected_upper_before_greedy,
+                      selected_candidate->solution->upper_cost,
+                      "selected_candidate");
+        }
+
+        run_lahc_stage(*selected_candidate->solution);
+    }
+
+    log_cycle_end();
+}
+
 void BasinSearch::reset_adaptive_state() {
     destroy_weights.fill(1.0);
     repair_weights.fill(1.0);
@@ -185,49 +351,7 @@ void BasinSearch::prepare_guided_seed(Individual* seed_solution) const {
 
 // Seed management and cycle setup.
 
-void BasinSearch::initialize_heuristic() {
-    last_seed_label = "init_random";
-    ++random_restart_count;
-    construct_random_seed(current.get());
-    if (enable_logging) {
-        log_event("init", 0L, "restart_seeded",
-                  current->upper_cost,
-                  current->lower_cost,
-                  static_cast<double>(cycle_idx),
-                  0.0,
-                  last_seed_label);
-    }
-}
-
-void BasinSearch::restart_heuristic() {
-    ++cycle_idx;
-
-    const bool use_guided_restart = global_best_lower->lower_cost < std::numeric_limits<double>::max() / 4.0 &&
-        uniform_real_dist(random_engine) < guided_restart_probability;
-
-    if (use_guided_restart) {
-        last_seed_label = "guided";
-        ++guided_restart_count;
-        prepare_guided_seed(current.get());
-        update_global_bests(*current, true);
-    } else {
-        last_seed_label = "random";
-        ++random_restart_count;
-        prepare_random_seed(current.get());
-        update_global_bests(*current, false);
-    }
-
-    if (enable_logging) {
-        log_event("init", 0L, "restart_seeded",
-                  current->upper_cost,
-                  current->lower_cost,
-                  static_cast<double>(cycle_idx),
-                  use_guided_restart ? 1.0 : 0.0,
-                  last_seed_label);
-    }
-}
-
-void BasinSearch::export_working_solution(const Individual* ind, WorkingSolution& work) const {
+void BasinSearch::export_working_solution(const Individual* ind, WorkingSolution& work) {
     work.routes.clear();
     work.route_demands.clear();
     work.removed_customers.clear();
@@ -935,7 +1059,7 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
         ++iter_global;
 
         if (enable_logging) {
-            log_explore_iteration(removed_count_before_repair,
+            log_alns_iteration(removed_count_before_repair,
                                   candidate_built,
                                   candidate_upper_before_ls,
                                   candidate_upper_after_ls,
@@ -953,7 +1077,6 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
 
 void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
     *current = seed_solution;
-    update_global_bests(*current, current->lower_cost < std::numeric_limits<double>::max() / 4.0);
 
     std::unique_ptr<Individual> basin_best = std::make_unique<Individual>(instance, preprocessor);
     *basin_best = *current;
@@ -1129,130 +1252,6 @@ void BasinSearch::log_cycle_end() {
     flush_row_into_evol_log();
 }
 
-void BasinSearch::run_bootstrap_cycle() {
-    explore_iter = 0L;
-    explore_idle_iter = 0L;
-    last_candidate_count = 1;
-    last_candidate_selection_mode = "bootstrap";
-    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
-    last_selected_upper_cost = current->upper_cost;
-    last_selected_lower_cost = current->lower_cost;
-    last_basin_upper_cost = current->upper_cost;
-    last_basin_lower_cost = current->lower_cost;
-
-    if (within_global_budget()) {
-        const double bootstrap_upper_before = current->upper_cost;
-        run_profiled_greedy_descent(current.get());
-
-        update_global_bests(*current, false);
-        last_selected_upper_cost = current->upper_cost;
-        last_selected_lower_cost = current->lower_cost;
-        last_basin_upper_cost = current->upper_cost;
-        last_basin_lower_cost = current->lower_cost;
-        if (enable_logging) {
-            log_event("cycle", 0L, "bootstrap_greedy",
-                      current->upper_cost,
-                      current->lower_cost,
-                      bootstrap_upper_before,
-                      current->upper_cost,
-                      "cycle1_skip_alns");
-        }
-    }
-
-    log_cycle_candidate_selected();
-    run_lahc_stage(*current);
-    log_cycle_end();
-}
-
-// Stage runners and high-level orchestration.
-
-void BasinSearch::run_heuristic() {
-    run_alns_stage(*current);
-
-    last_candidate_count = static_cast<int>(promising_candidates.size());
-
-    BasinCandidate* selected_candidate = select_basin_candidate();
-    if (selected_candidate == nullptr) return;
-
-    last_selected_upper_cost = selected_candidate->solution->upper_cost;
-    last_selected_lower_cost = selected_candidate->solution->lower_cost;
-    log_cycle_candidate_selected();
-
-    if (within_global_budget()) {
-        const double selected_upper_before_greedy = selected_candidate->solution->upper_cost;
-        run_profiled_greedy_descent(selected_candidate->solution.get());
-
-        selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
-        update_global_bests(*selected_candidate->solution, false);
-
-        last_selected_upper_cost = selected_candidate->solution->upper_cost;
-        last_selected_lower_cost = selected_candidate->solution->lower_cost;
-
-        if (enable_logging) {
-            log_event("cycle", 0L, "candidate_greedy",
-                      selected_candidate->solution->upper_cost,
-                      selected_candidate->solution->lower_cost,
-                      selected_upper_before_greedy,
-                      selected_candidate->solution->upper_cost,
-                      "selected_candidate");
-        }
-
-        run_lahc_stage(*selected_candidate->solution);
-    }
-
-    log_cycle_end();
-}
-
-double BasinSearch::run() {
-    start = std::chrono::high_resolution_clock::now();
-    duration = std::chrono::duration<double>::zero();
-    iter_global = 0L;
-    cycle_idx = 0L;
-    guided_restart_count = 0L;
-    random_restart_count = 0L;
-    explore_total_iters = 0L;
-    lahc_total_iters = 0L;
-    prof_leader_greedy_sec = 0.0;
-    prof_lahc_neigh_sec = 0.0;
-    prof_follower_run_sec = 0.0;
-    prof_follower_refine_sec = 0.0;
-    prof_lahc_neigh_calls = 0L;
-    prof_follower_run_calls = 0L;
-    explored_basin_archive.clear();
-    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
-
-    if (enable_logging) {
-        open_log_for_evolution();
-    }
-
-    initialize_heuristic();
-    run_bootstrap_cycle();
-    while (within_global_budget()) {
-        restart_heuristic();
-        run_heuristic();
-    }
-
-    if (preprocessor->params.enable_final_refinement) {
-        if (enable_logging) {
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            follower->refine(global_best_lower.get());
-            prof_follower_refine_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-        } else {
-            follower->refine(global_best_lower.get());
-        }
-    } else {
-        follower->run_with_variables(global_best_lower.get());
-    }
-
-    if (enable_logging) {
-        close_log_for_evolution();
-        save_log_for_solution();
-        save_log_for_profile();
-    }
-
-    return global_best_lower->lower_cost;
-}
-
 // Logging and profiling output.
 
 void BasinSearch::write_csv_cost(std::ostream& os, const double value) {
@@ -1293,7 +1292,7 @@ void BasinSearch::log_event(const char* phase,
                << "\n";
 }
 
-void BasinSearch::log_explore_iteration(const long removed_count,
+void BasinSearch::log_alns_iteration(const long removed_count,
                                         const bool candidate_built,
                                         const double candidate_upper_before_ls,
                                         const double candidate_upper_after_ls,
