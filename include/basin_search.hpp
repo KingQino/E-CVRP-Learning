@@ -70,6 +70,7 @@ private:
         vector<vector<int>> routes;
         vector<int> route_demands;
         vector<int> removed_customers;
+        double total_cost;
     };
 
     // Candidate pools used to bridge ALNS exploration and basin intensification.
@@ -202,7 +203,7 @@ private:
     void apply_destroy(WorkingSolution& work, DestroyMethod method);
     [[nodiscard]] bool find_best_insertion(const vector<int>& route, int customer, int& best_pos, double& best_delta) const;
     [[nodiscard]] double route_cost_for_new_customer(int customer) const;
-    void insert_customer(WorkingSolution& work, int route_idx, int customer, int insert_pos) const;
+    void insert_customer(WorkingSolution& work, int route_idx, int customer, int insert_pos, double route_delta) const;
     bool repair_regret2(WorkingSolution& work, double randomized_factor);
     bool apply_repair(WorkingSolution& work, RepairMethod method);
     [[nodiscard]] int roulette_wheel_selection(const double* weights, int count);

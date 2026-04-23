@@ -358,6 +358,7 @@ void BasinSearch::export_working_solution(const Individual* ind, WorkingSolution
     work.routes.clear();
     work.route_demands.clear();
     work.removed_customers.clear();
+    work.total_cost = ind->upper_cost;
 
     work.routes.reserve(ind->num_routes);
     work.route_demands.reserve(ind->num_routes);
@@ -371,7 +372,7 @@ void BasinSearch::export_working_solution(const Individual* ind, WorkingSolution
 void BasinSearch::load_working_solution(Individual* ind, const WorkingSolution& work) const {
     ind->clean();
     ind->load_routes(work.routes,
-                     instance->compute_total_distance(work.routes),
+                     work.total_cost,
                      work.route_demands);
 }
 
@@ -407,6 +408,7 @@ void BasinSearch::remove_customers_from_routes(WorkingSolution& work, const vect
 
     vector<vector<int>> new_routes;
     vector<int> new_demands;
+    double new_total_cost = 0.0;
     new_routes.reserve(work.routes.size());
     new_demands.reserve(work.route_demands.size());
 
@@ -425,6 +427,7 @@ void BasinSearch::remove_customers_from_routes(WorkingSolution& work, const vect
 
         new_route.push_back(instance->depot_);
         if (new_route.size() > 2) {
+            new_total_cost += instance->compute_total_distance(new_route);
             new_routes.push_back(std::move(new_route));
             new_demands.push_back(demand_sum);
         }
@@ -432,6 +435,7 @@ void BasinSearch::remove_customers_from_routes(WorkingSolution& work, const vect
 
     work.routes = std::move(new_routes);
     work.route_demands = std::move(new_demands);
+    work.total_cost = new_total_cost;
 }
 
 void BasinSearch::destroy_random(WorkingSolution& work) {
@@ -608,7 +612,8 @@ double BasinSearch::route_cost_for_new_customer(const int customer) const {
            instance->get_distance(customer, instance->depot_);
 }
 
-void BasinSearch::insert_customer(WorkingSolution& work, int route_idx, const int customer, const int insert_pos) const {
+void BasinSearch::insert_customer(WorkingSolution& work, int route_idx, const int customer, const int insert_pos,
+                                  const double route_delta) const {
     if (route_idx == static_cast<int>(work.routes.size())) {
         work.routes.push_back({instance->depot_, instance->depot_});
         work.route_demands.push_back(0);
@@ -616,6 +621,7 @@ void BasinSearch::insert_customer(WorkingSolution& work, int route_idx, const in
 
     work.routes[route_idx].insert(work.routes[route_idx].begin() + insert_pos, customer);
     work.route_demands[route_idx] += instance->get_customer_demand_(customer);
+    work.total_cost += route_delta;
 }
 
 bool BasinSearch::repair_regret2(WorkingSolution& work, const double randomized_factor) {
@@ -627,6 +633,7 @@ bool BasinSearch::repair_regret2(WorkingSolution& work, const double randomized_
         int chosen_removed_idx = -1;
         int chosen_route_idx = -1;
         int chosen_insert_pos = -1;
+        double chosen_route_delta = 0.0;
 
         for (int idx = 0; idx < static_cast<int>(work.removed_customers.size()); ++idx) {
             const int customer = work.removed_customers[idx];
@@ -680,6 +687,7 @@ bool BasinSearch::repair_regret2(WorkingSolution& work, const double randomized_
                     chosen_removed_idx = idx;
                     chosen_route_idx = best_route_idx;
                     chosen_insert_pos = best_insert_pos;
+                    chosen_route_delta = best_delta;
                 }
             } else if (!has_single_option) {
                 const double metric = (second_best_delta - best_delta) * factor;
@@ -688,6 +696,7 @@ bool BasinSearch::repair_regret2(WorkingSolution& work, const double randomized_
                     chosen_removed_idx = idx;
                     chosen_route_idx = best_route_idx;
                     chosen_insert_pos = best_insert_pos;
+                    chosen_route_delta = best_delta;
                 }
             }
         }
@@ -697,7 +706,7 @@ bool BasinSearch::repair_regret2(WorkingSolution& work, const double randomized_
         }
 
         const int customer = work.removed_customers[chosen_removed_idx];
-        insert_customer(work, chosen_route_idx, customer, chosen_insert_pos);
+        insert_customer(work, chosen_route_idx, customer, chosen_insert_pos, chosen_route_delta);
         work.removed_customers[chosen_removed_idx] = work.removed_customers.back();
         work.removed_customers.pop_back();
     }
