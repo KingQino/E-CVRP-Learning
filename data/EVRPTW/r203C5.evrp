@@ -2,7 +2,7 @@ NAME: r203C5.evrp
 COMMENT: Converted from r203C5.txt (Schneider et al., 2014); time windows and service times omitted.
 TYPE: EVRP
 OPTIMAL_VALUE: -1
-VEHICLES: 2
+VEHICLES: 1
 DIMENSION: 10
 STATIONS: 4
 CAPACITY: 1000

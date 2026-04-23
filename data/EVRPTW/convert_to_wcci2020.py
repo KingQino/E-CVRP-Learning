@@ -94,7 +94,7 @@ def parse_instance(path: Path) -> tuple[RawNode, list[RawNode], list[RawNode], i
         1,
         math.ceil(sum(node.demand for node in customers) / vehicle_capacity),
     )
-    vehicles = max(1, math.ceil(1.5 * min_vehicle_count))
+    vehicles = min_vehicle_count
 
     return (
         depot,

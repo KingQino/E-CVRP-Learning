@@ -2,7 +2,7 @@ NAME: c103_21.evrp
 COMMENT: Converted from c103_21.txt (Schneider et al., 2014); time windows and service times omitted.
 TYPE: EVRP
 OPTIMAL_VALUE: -1
-VEHICLES: 15
+VEHICLES: 10
 DIMENSION: 122
 STATIONS: 21
 CAPACITY: 200

@@ -2,7 +2,7 @@ NAME: r104_21.evrp
 COMMENT: Converted from r104_21.txt (Schneider et al., 2014); time windows and service times omitted.
 TYPE: EVRP
 OPTIMAL_VALUE: -1
-VEHICLES: 12
+VEHICLES: 8
 DIMENSION: 122
 STATIONS: 21
 CAPACITY: 200

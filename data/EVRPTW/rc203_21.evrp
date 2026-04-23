@@ -2,7 +2,7 @@ NAME: rc203_21.evrp
 COMMENT: Converted from rc203_21.txt (Schneider et al., 2014); time windows and service times omitted.
 TYPE: EVRP
 OPTIMAL_VALUE: -1
-VEHICLES: 3
+VEHICLES: 2
 DIMENSION: 122
 STATIONS: 21
 CAPACITY: 1000

@@ -7,7 +7,7 @@ Layout:
 
 Conversion notes:
 - Time-window and service-time fields are omitted in the converted `.evrp` files.
-- `VEHICLES` is set to `ceil(1.5 * ceil(total_demand / vehicle_capacity))` for each instance.
+- `VEHICLES` is set to `ceil(total_demand / vehicle_capacity)` for each instance.
 - `ENERGY_CAPACITY` is copied directly from the source value `Q`.
 - `ENERGY_CONSUMPTION` is copied directly from the source value `r`.
 - The current solver then derives the effective cruise-distance budget internally as `Q / r`.

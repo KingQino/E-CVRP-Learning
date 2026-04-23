@@ -2,7 +2,7 @@ NAME: rc108C15.evrp
 COMMENT: Converted from rc108C15.txt (Schneider et al., 2014); time windows and service times omitted.
 TYPE: EVRP
 OPTIMAL_VALUE: -1
-VEHICLES: 3
+VEHICLES: 2
 DIMENSION: 21
 STATIONS: 5
 CAPACITY: 200
