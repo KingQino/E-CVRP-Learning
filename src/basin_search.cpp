@@ -887,35 +887,8 @@ BasinSearch::BasinCandidate* BasinSearch::select_basin_candidate() {
     if (promising_candidates.empty()) return nullptr;
 
     std::sort(promising_candidates.begin(), promising_candidates.end(), candidate_is_better);
-
-    if (explored_basin_archive.empty()) {
-        last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
-        last_candidate_selection_mode = "best_upper";
-        return &promising_candidates.front();
-    }
-
-    for (auto& basin_candidate : promising_candidates) {
-        double max_similarity = 0.0;
-        for (const auto& explored_basin : explored_basin_archive) {
-            max_similarity = std::max(max_similarity,
-                                      calc_signature_similarity(basin_candidate.signature, explored_basin.signature));
-        }
-        basin_candidate.max_similarity_to_archive = max_similarity;
-    }
-
-    auto diverse_it = std::find_if(promising_candidates.begin(), promising_candidates.end(),
-        [&](const BasinCandidate& basin_candidate) {
-            return basin_candidate.max_similarity_to_archive < diversity_similarity_threshold - EPSILON;
-        });
-
-    if (diverse_it != promising_candidates.end()) {
-        last_archive_similarity = diverse_it->max_similarity_to_archive;
-        last_candidate_selection_mode = "diverse";
-        return &(*diverse_it);
-    }
-
-    last_archive_similarity = promising_candidates.front().max_similarity_to_archive;
-    last_candidate_selection_mode = "fallback_front";
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
+    last_candidate_selection_mode = "best_upper";
     return &promising_candidates.front();
 }
 
