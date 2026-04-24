@@ -214,19 +214,16 @@ void BasinSearch::run_bootstrap_cycle() {
     last_basin_upper_cost = current->upper_cost;
     last_basin_lower_cost = current->lower_cost;
 
-    const double bootstrap_upper_before = current->upper_cost;
-    run_profiled_greedy_descent(current.get());
-
     update_global_bests(*current, false);
     last_selected_upper_cost = current->upper_cost;
     last_selected_lower_cost = current->lower_cost;
     last_basin_upper_cost = current->upper_cost;
     last_basin_lower_cost = current->lower_cost;
     if (enable_logging) {
-        log_event("cycle", 0L, "bootstrap_greedy",
+        log_event("cycle", 0L, "bootstrap_seed",
                   current->upper_cost,
                   current->lower_cost,
-                  bootstrap_upper_before,
+                  current->upper_cost,
                   current->upper_cost,
                   "cycle1_skip_alns");
     }
