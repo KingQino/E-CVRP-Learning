@@ -983,7 +983,7 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
         export_working_solution(current.get(), work);
         long removed_count_before_repair = 0L;
 
-        last_destroy_idx = roulette_wheel_selection(destroy_weights.data(), kNumDestroyMethods);
+        last_destroy_idx = roulette_wheel_selection(destroy_weights.data(), 2);
         last_repair_idx = roulette_wheel_selection(repair_weights.data(), kNumRepairMethods);
         ++destroy_calls[last_destroy_idx];
         ++repair_calls[last_repair_idx];
