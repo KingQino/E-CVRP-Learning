@@ -149,3 +149,16 @@ TEST_F(BasinSearchTest, BootstrapCycleSkipsAlnsAndBuildsFiniteUpperIncumbent) {
     EXPECT_LE(search.global_best_upper->upper_cost, search.current->upper_cost + EPSILON);
     expect_valid_customer_assignment(*search.current, *instance);
 }
+
+TEST_F(BasinSearchTest, RunReturnsFiniteLowerCostFromFinalOfflineFollowerSolve) {
+    const Parameters params = make_basin_params();
+    auto preprocessor = make_preprocessor(params, 2000.0);
+    BasinSearch search(params.seed, instance.get(), preprocessor.get());
+
+    const double lower_cost = search.run();
+
+    EXPECT_TRUE(std::isfinite(search.global_best_upper->upper_cost));
+    EXPECT_TRUE(std::isfinite(search.global_best_lower->lower_cost));
+    EXPECT_LT(search.global_best_lower->lower_cost, std::numeric_limits<double>::max() / 4.0);
+    EXPECT_DOUBLE_EQ(lower_cost, search.global_best_lower->lower_cost);
+}

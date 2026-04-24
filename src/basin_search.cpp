@@ -151,6 +151,7 @@ double BasinSearch::run() {
         run_heuristic();
     }
 
+    *global_best_lower = *global_best_upper;
     if (preprocessor->params.enable_final_refinement) {
         if (enable_logging) {
             const auto t0 = std::chrono::high_resolution_clock::now();
@@ -1156,29 +1157,6 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
         ++lahc_iter;
         ++lahc_total_iters;
         ++iter_global;
-
-        if (has_moved && candidate_cost < global_best_upper->upper_cost * low_opt_trigger_margin) {
-            const double prev_global_best_lower = global_best_lower->lower_cost;
-            run_follower_and_update(current.get());
-            ++window_follower_runs;
-            if (enable_logging) {
-                if (global_best_lower->lower_cost < prev_global_best_lower - EPSILON) {
-                    log_event("lahc", lahc_iter, "global_best_lower",
-                              current->upper_cost,
-                              current->lower_cost,
-                              basin_best->upper_cost,
-                              basin_best->lower_cost,
-                              "follower_update");
-                }
-            }
-            if (std::abs(current->upper_cost - basin_best->upper_cost) <= EPSILON ||
-                !basin_best_is_checked) {
-                *basin_best = *current;
-                basin_best_is_checked = true;
-                last_basin_upper_cost = basin_best->upper_cost;
-                last_basin_lower_cost = basin_best->lower_cost;
-            }
-        }
 
         within_budget = within_global_budget();
     }
