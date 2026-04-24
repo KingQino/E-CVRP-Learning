@@ -190,15 +190,15 @@ void BasinSearch::initialize_heuristic() {
 void BasinSearch::restart_heuristic() {
     ++cycle_idx;
 
-    // Guided restart only makes sense once a follower-evaluated incumbent exists.
-    const bool use_guided_restart = global_best_lower->lower_cost < std::numeric_limits<double>::max() / 4.0 &&
+    // Upper-guided restart only makes sense once an upper incumbent exists.
+    const bool use_guided_restart = global_best_upper->upper_cost < std::numeric_limits<double>::max() / 4.0 &&
         uniform_real_dist(random_engine) < guided_restart_probability;
 
     if (use_guided_restart) {
         last_seed_label = "guided";
         ++guided_restart_count;
         prepare_guided_seed(current.get());
-        update_global_bests(*current, true);
+        update_global_bests(*current, false);
     } else {
         last_seed_label = "random";
         ++random_restart_count;
@@ -355,7 +355,7 @@ void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
 }
 
 void BasinSearch::prepare_guided_seed(Individual* seed_solution) const {
-    *seed_solution = *global_best_lower;
+    *seed_solution = *global_best_upper;
 }
 
 // Working-solution conversion.

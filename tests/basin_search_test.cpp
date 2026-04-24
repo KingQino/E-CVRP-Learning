@@ -123,18 +123,18 @@ TEST_F(BasinSearchTest, RestartHeuristicFallsBackToRandomWithoutLowerIncumbent) 
     expect_valid_customer_assignment(*search.current, *instance);
 }
 
-TEST_F(BasinSearchTest, RestartHeuristicUsesGuidedSeedWhenLowerIncumbentExists) {
+TEST_F(BasinSearchTest, RestartHeuristicUsesGuidedSeedWhenUpperIncumbentExists) {
     Parameters params = make_basin_params();
     params.basin_guided_restart_probability = 1.0;
     auto preprocessor = make_preprocessor(params);
     BasinSearch search(params.seed, instance.get(), preprocessor.get());
 
     search.initialize_heuristic();
-    *search.global_best_lower = *search.current;
-    search.global_best_lower->lower_cost = search.current->upper_cost + 123.0;
-    const auto expected_routes = extract_routes(*search.global_best_lower);
-    const double expected_upper = search.global_best_lower->upper_cost;
-    const double expected_lower = search.global_best_lower->lower_cost;
+    *search.global_best_upper = *search.current;
+    search.global_best_upper->upper_cost = search.current->upper_cost - 5.0;
+    const auto expected_routes = extract_routes(*search.global_best_upper);
+    const double expected_upper = search.global_best_upper->upper_cost;
+    const double expected_lower = search.global_best_upper->lower_cost;
 
     instance->evals_ = 0.0;
     search.restart_heuristic();
