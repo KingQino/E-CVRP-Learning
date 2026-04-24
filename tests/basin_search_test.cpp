@@ -32,19 +32,7 @@ Parameters make_basin_params() {
     params.basin_max_destroy_abs = 4;
     params.basin_min_destroy_ratio = 0.10;
     params.basin_max_destroy_ratio = 0.20;
-    params.basin_guided_restart_probability = 1.0;
-
     return params;
-}
-
-std::vector<std::vector<int>> extract_routes(const Individual& ind) {
-    std::vector<std::vector<int>> routes;
-    routes.reserve(ind.num_routes);
-    for (int route_idx = 0; route_idx < ind.num_routes; ++route_idx) {
-        routes.emplace_back(ind.routes[route_idx],
-                            ind.routes[route_idx] + ind.num_nodes_per_route[route_idx]);
-    }
-    return routes;
 }
 
 void expect_valid_customer_assignment(const Individual& ind, const Case& instance) {
@@ -104,8 +92,7 @@ TEST_F(BasinSearchTest, InitializeHeuristicSeedsCurrentSolutionWithoutAdvancingC
 }
 
 TEST_F(BasinSearchTest, RestartHeuristicFallsBackToRandomWithoutLowerIncumbent) {
-    Parameters params = make_basin_params();
-    params.basin_guided_restart_probability = 1.0;
+    const Parameters params = make_basin_params();
     auto preprocessor = make_preprocessor(params);
     BasinSearch search(params.seed, instance.get(), preprocessor.get());
 
@@ -123,28 +110,23 @@ TEST_F(BasinSearchTest, RestartHeuristicFallsBackToRandomWithoutLowerIncumbent) 
     expect_valid_customer_assignment(*search.current, *instance);
 }
 
-TEST_F(BasinSearchTest, RestartHeuristicUsesGuidedSeedWhenLowerIncumbentExists) {
-    Parameters params = make_basin_params();
-    params.basin_guided_restart_probability = 1.0;
+TEST_F(BasinSearchTest, RestartHeuristicIgnoresLowerIncumbentAndStillUsesRandomSeed) {
+    const Parameters params = make_basin_params();
     auto preprocessor = make_preprocessor(params);
     BasinSearch search(params.seed, instance.get(), preprocessor.get());
 
     search.initialize_heuristic();
     *search.global_best_lower = *search.current;
     search.global_best_lower->lower_cost = search.current->upper_cost + 123.0;
-    const auto expected_routes = extract_routes(*search.global_best_lower);
-    const double expected_upper = search.global_best_lower->upper_cost;
-    const double expected_lower = search.global_best_lower->lower_cost;
 
     instance->evals_ = 0.0;
     search.restart_heuristic();
 
     EXPECT_EQ(search.cycle_idx, 1);
-    EXPECT_EQ(search.guided_restart_count, 1);
-    EXPECT_EQ(search.random_restart_count, 1);
-    EXPECT_DOUBLE_EQ(search.current->upper_cost, expected_upper);
-    EXPECT_DOUBLE_EQ(search.current->lower_cost, expected_lower);
-    EXPECT_EQ(extract_routes(*search.current), expected_routes);
+    EXPECT_EQ(search.guided_restart_count, 0);
+    EXPECT_EQ(search.random_restart_count, 2);
+    EXPECT_DOUBLE_EQ(search.current->lower_cost, std::numeric_limits<double>::max());
+    expect_valid_customer_assignment(*search.current, *instance);
 }
 
 TEST_F(BasinSearchTest, BootstrapCycleSkipsAlnsAndBuildsFiniteUpperIncumbent) {

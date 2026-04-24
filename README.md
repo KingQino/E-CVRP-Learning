@@ -41,7 +41,7 @@
 3. Run
 
    ```shell
-   ./Run -alg basinsearch -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -basin_start_dev 0.0167 -basin_idle 50 -basin_candidates 5 -basin_guided_prob 0.80 -basin_diversity 0.85
+   ./Run -alg basinsearch -ins E-n22-k4.evrp -log 1 -stp 0 -mth 1 -his_len 5723 -max_attempts 60 -low_margin 1.05 -noise_lb 0.95 -noise_ub 1.05 -basin_start_dev 0.0167 -basin_idle 50 -basin_candidates 5 -basin_diversity 0.85
    ```
 
    Parameters Instruction
@@ -77,7 +77,7 @@
      -basin_repair_bias [double] : BasinSearch randomized regret factor (default: 1.5)
      -basin_idle [int]      : BasinSearch exploration idle limit per cycle (default: 50)
      -basin_candidates [int]: BasinSearch promising basin candidates returned per cycle (default: 5)
-     -basin_guided_prob [double] : BasinSearch guided restart probability (default: 0.80)
+     -basin_guided_prob [double] : BasinSearch deprecated compatibility flag; guided restart is ignored (default: 0.00)
      -basin_diversity [double]   : BasinSearch incumbent-similarity threshold (default: 0.85)
    /* ===============================================================================*/
    ```

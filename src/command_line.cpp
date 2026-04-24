@@ -121,7 +121,7 @@ void CommandLine::display_help() {
               << "  -basin_repair_bias [double]  : BasinSearch randomized regret factor (default: 1.5)\n"
               << "  -basin_idle [int]            : BasinSearch exploration idle limit per cycle (default: 50)\n"
               << "  -basin_candidates [int]      : BasinSearch promising basin candidates returned per cycle (default: 5)\n"
-              << "  -basin_guided_prob [double]  : BasinSearch guided-restart probability after the first cycle (default: 0.80)\n"
+              << "  -basin_guided_prob [double]  : BasinSearch deprecated compatibility flag; guided restart is ignored (default: 0.00)\n"
               << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }

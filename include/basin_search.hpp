@@ -24,7 +24,7 @@ public:
 
     long iter_global;            // Unified iteration counter across ALNS and LAHC.
     long cycle_idx;              // Restart-cycle counter; bootstrap runs before the first increment.
-    long guided_restart_count;   // Restart cycles seeded from the follower-evaluated incumbent.
+    long guided_restart_count;   // Kept for legacy profiling; guided restarts are disabled in the current framework.
     long random_restart_count;   // Restart cycles seeded from a freshly constructed solution.
 
     long alns_iter;              // Iterations completed in the current ALNS stage.
@@ -151,7 +151,6 @@ private:
 
     int alns_idle_limit;         // ALNS idle iterations allowed before switching to LAHC.
     int promising_candidate_count;
-    double guided_restart_probability;
     double diversity_similarity_threshold;
 
     // Adaptive search state.
@@ -203,7 +202,6 @@ private:
     void update_global_bests(const Individual& ind, bool follower_checked) const;
     void construct_random_seed(Individual* seed_solution) const;
     void prepare_random_seed(Individual* seed_solution) const;
-    void prepare_guided_seed(Individual* seed_solution) const;
     void run_profiled_greedy_descent(Individual* ind);
     void log_cycle_candidate_selected();
     void log_cycle_end();

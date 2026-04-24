@@ -48,7 +48,7 @@ struct Parameters {
     double basin_repair_rand_factor;    // BasinSearch: randomized regret repair factor
     int basin_idle_limit;               // BasinSearch: exploration idle limit per cycle
     int basin_num_candidates;           // BasinSearch: number of promising basin candidates returned per cycle
-    double basin_guided_restart_probability; // BasinSearch: probability of guided restart after the first cycle
+    double basin_guided_restart_probability; // BasinSearch: deprecated compatibility knob; guided restart is disabled in the current framework
     double basin_diversity_threshold;   // BasinSearch: maximum edge-overlap similarity allowed to skip incumbent basin
 
     // Constructor: Initializes default values
@@ -83,7 +83,7 @@ struct Parameters {
         basin_repair_rand_factor = 1.5;
         basin_idle_limit = 50;
         basin_num_candidates = 5;
-        basin_guided_restart_probability = 0.80;
+        basin_guided_restart_probability = 0.0;
         basin_diversity_threshold = 0.85;
     }
 };

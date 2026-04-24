@@ -78,7 +78,6 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
 
     alns_idle_limit = preprocessor->params.basin_idle_limit;
     promising_candidate_count = preprocessor->params.basin_num_candidates;
-    guided_restart_probability = preprocessor->params.basin_guided_restart_probability;
     diversity_similarity_threshold = preprocessor->params.basin_diversity_threshold;
 
     history_noise = std::uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub);
@@ -189,29 +188,17 @@ void BasinSearch::initialize_heuristic() {
 
 void BasinSearch::restart_heuristic() {
     ++cycle_idx;
-
-    // Guided restart only makes sense once a follower-evaluated incumbent exists.
-    const bool use_guided_restart = global_best_lower->lower_cost < std::numeric_limits<double>::max() / 4.0 &&
-        uniform_real_dist(random_engine) < guided_restart_probability;
-
-    if (use_guided_restart) {
-        last_seed_label = "guided";
-        ++guided_restart_count;
-        prepare_guided_seed(current.get());
-        update_global_bests(*current, true);
-    } else {
-        last_seed_label = "random";
-        ++random_restart_count;
-        prepare_random_seed(current.get());
-        update_global_bests(*current, false);
-    }
+    last_seed_label = "random";
+    ++random_restart_count;
+    prepare_random_seed(current.get());
+    update_global_bests(*current, false);
 
     if (enable_logging) {
         log_event("init", 0L, "restart_seeded",
                   current->upper_cost,
                   current->lower_cost,
                   static_cast<double>(cycle_idx),
-                  use_guided_restart ? 1.0 : 0.0,
+                  0.0,
                   last_seed_label);
     }
 }
@@ -263,23 +250,11 @@ void BasinSearch::run_heuristic() {
     log_cycle_candidate_selected();
 
     if (within_global_budget()) {
-        const double selected_upper_before_greedy = selected_candidate->solution->upper_cost;
-        run_profiled_greedy_descent(selected_candidate->solution.get());
-
         selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
         update_global_bests(*selected_candidate->solution, false);
 
         last_selected_upper_cost = selected_candidate->solution->upper_cost;
         last_selected_lower_cost = selected_candidate->solution->lower_cost;
-
-        if (enable_logging) {
-            log_event("cycle", 0L, "candidate_greedy",
-                      selected_candidate->solution->upper_cost,
-                      selected_candidate->solution->lower_cost,
-                      selected_upper_before_greedy,
-                      selected_candidate->solution->upper_cost,
-                      "selected_candidate");
-        }
 
         run_lahc_stage(*selected_candidate->solution);
     }
@@ -352,10 +327,6 @@ void BasinSearch::construct_random_seed(Individual* seed_solution) const {
 void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
     construct_random_seed(seed_solution);
     leader->sweep_descent(seed_solution);
-}
-
-void BasinSearch::prepare_guided_seed(Individual* seed_solution) const {
-    *seed_solution = *global_best_lower;
 }
 
 // Working-solution conversion.
@@ -1022,14 +993,6 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
             load_working_solution(alns_candidate.get(), work);
             candidate_built = true;
             candidate_upper_before_ls = alns_candidate->upper_cost;
-            if (enable_logging) {
-                const auto t0 = std::chrono::high_resolution_clock::now();
-                leader->sweep_descent(alns_candidate.get());
-                prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            } else {
-                leader->sweep_descent(alns_candidate.get());
-            }
-
             const double candidate_upper = alns_candidate->upper_cost;
             candidate_upper_after_ls = candidate_upper;
             const double prev_global_best_upper = global_best_upper->upper_cost;
