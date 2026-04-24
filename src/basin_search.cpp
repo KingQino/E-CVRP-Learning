@@ -1022,14 +1022,6 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
             load_working_solution(alns_candidate.get(), work);
             candidate_built = true;
             candidate_upper_before_ls = alns_candidate->upper_cost;
-            if (enable_logging) {
-                const auto t0 = std::chrono::high_resolution_clock::now();
-                leader->sweep_descent(alns_candidate.get());
-                prof_leader_greedy_sec += std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
-            } else {
-                leader->sweep_descent(alns_candidate.get());
-            }
-
             const double candidate_upper = alns_candidate->upper_cost;
             candidate_upper_after_ls = candidate_upper;
             const double prev_global_best_upper = global_best_upper->upper_cost;
