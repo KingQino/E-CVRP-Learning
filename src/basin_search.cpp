@@ -1079,10 +1079,7 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
         }
 
         const double score = calc_score(accepted, improved, new_best_upper);
-        destroy_weights[last_destroy_idx] = destroy_weights[last_destroy_idx] * adaptive_decay +
-                                            score * (1.0 - adaptive_decay);
-        repair_weights[last_repair_idx] = repair_weights[last_repair_idx] * adaptive_decay +
-                                          score * (1.0 - adaptive_decay);
+        static_cast<void>(score);
 
         ++alns_iter;
         ++alns_total_iters;
