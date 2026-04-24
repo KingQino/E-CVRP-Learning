@@ -227,24 +227,23 @@ void BasinSearch::run_bootstrap_cycle() {
     last_basin_upper_cost = current->upper_cost;
     last_basin_lower_cost = current->lower_cost;
 
-    if (within_global_budget()) {
-        const double bootstrap_upper_before = current->upper_cost;
-        run_profiled_greedy_descent(current.get());
+    const double bootstrap_upper_before = current->upper_cost;
+    run_profiled_greedy_descent(current.get());
 
-        update_global_bests(*current, false);
-        last_selected_upper_cost = current->upper_cost;
-        last_selected_lower_cost = current->lower_cost;
-        last_basin_upper_cost = current->upper_cost;
-        last_basin_lower_cost = current->lower_cost;
-        if (enable_logging) {
-            log_event("cycle", 0L, "bootstrap_greedy",
-                      current->upper_cost,
-                      current->lower_cost,
-                      bootstrap_upper_before,
-                      current->upper_cost,
-                      "cycle1_skip_alns");
-        }
+    update_global_bests(*current, false);
+    last_selected_upper_cost = current->upper_cost;
+    last_selected_lower_cost = current->lower_cost;
+    last_basin_upper_cost = current->upper_cost;
+    last_basin_lower_cost = current->lower_cost;
+    if (enable_logging) {
+        log_event("cycle", 0L, "bootstrap_greedy",
+                  current->upper_cost,
+                  current->lower_cost,
+                  bootstrap_upper_before,
+                  current->upper_cost,
+                  "cycle1_skip_alns");
     }
+
 
     log_cycle_candidate_selected();
     run_lahc_stage(*current);
@@ -321,7 +320,7 @@ bool BasinSearch::within_global_budget() {
     return stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
 }
 
-void BasinSearch::update_global_bests(const Individual& ind, const bool follower_checked) {
+void BasinSearch::update_global_bests(const Individual& ind, const bool follower_checked) const {
     if (ind.upper_cost < global_best_upper->upper_cost - EPSILON) {
         *global_best_upper = ind;
     }

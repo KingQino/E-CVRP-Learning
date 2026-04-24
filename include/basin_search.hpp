@@ -200,7 +200,7 @@ private:
     void refresh_duration();
     [[nodiscard]] bool within_global_budget();
     void run_follower_and_update(Individual* ind);
-    void update_global_bests(const Individual& ind, bool follower_checked);
+    void update_global_bests(const Individual& ind, bool follower_checked) const;
     void construct_random_seed(Individual* seed_solution) const;
     void prepare_random_seed(Individual* seed_solution) const;
     void prepare_guided_seed(Individual* seed_solution) const;
