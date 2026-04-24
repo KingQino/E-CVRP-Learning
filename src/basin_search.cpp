@@ -743,25 +743,11 @@ double BasinSearch::calc_score(const bool accepted, const bool improved, const b
 }
 
 double BasinSearch::acceptance_deviation() const {
-    double progress = 0.0;
-
-    if (stop_criteria == 0) {
-        progress = instance->get_evals() / preprocessor->max_evals_;
-    } else if (preprocessor->max_exec_time_ > 0) {
-        progress = duration.count() / static_cast<double>(preprocessor->max_exec_time_);
-    }
-
-    progress = std::clamp(progress, 0.0, 1.0);
-    return std::max(0.0, start_deviation * (1.0 - progress));
+    return 0.0;
 }
 
 bool BasinSearch::should_accept(const double candidate_upper) const {
-    if (candidate_upper < stage_best_upper_cost - EPSILON) return true;
-
-    const double deviation = acceptance_deviation();
-    const double denom = std::max(candidate_upper, EPSILON);
-    const double gap = (candidate_upper - stage_best_upper_cost) / denom;
-    return gap < deviation - EPSILON;
+    return candidate_upper < stage_best_upper_cost - EPSILON;
 }
 
 // Basin archive and similarity bookkeeping.
