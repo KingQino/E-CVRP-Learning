@@ -55,3 +55,31 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     EXPECT_TRUE(output.find("[INFO] Default data path:") != std::string::npos);
     EXPECT_TRUE(output.find("[INFO] Default stats path:") != std::string::npos);
 }
+
+TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
+    fs::path fake_executable = fs::current_path() / "Tests";
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::current_path() / "Run";
+    }
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
+    }
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "two_stage_alns",
+        "-ins", "E-n29-k4-s7.evrp",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+    ::testing::internal::CaptureStdout();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
+}

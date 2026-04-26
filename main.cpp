@@ -13,6 +13,7 @@
 #include "lahc.hpp"
 #include "shscs.hpp"
 #include "basin_search.hpp"
+#include "two_stage_alns.hpp"
 
 namespace fs = std::filesystem;
 
@@ -61,6 +62,18 @@ void run_algorithm(const int run, const Parameters* params, const int seed, vect
             }
 
             delete basin_search;
+            break;
+        }
+        case Algorithm::TWOSTAGEALNS: {
+            const auto two_stage_alns = new TwoStageAlns(seed, instance, preprocessor);
+            const double final_cost = two_stage_alns->run();
+
+            #pragma omp critical
+            {
+                perf_of_trials[run - 1] = final_cost;
+            }
+
+            delete two_stage_alns;
             break;
         }
         default: {;

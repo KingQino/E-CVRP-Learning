@@ -10,7 +10,7 @@
 
 using namespace std;
 
-enum class Algorithm { CBMA, LAHC, SHSCS, BASINSEARCH };
+enum class Algorithm { CBMA, LAHC, SHSCS, BASINSEARCH, TWOSTAGEALNS };
 
 struct Parameters {
     // Running parameters

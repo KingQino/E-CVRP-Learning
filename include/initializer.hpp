@@ -29,6 +29,7 @@ public:
     [[nodiscard]] vector<vector<int>> hien_clustering() const;
     void hien_balancing(vector<vector<int>>& routes) const;
     [[nodiscard]] vector<vector<int>> routes_constructor_with_split();
+    [[nodiscard]] vector<vector<int>> routes_constructor_with_greedy_seq(bool random_seed_customers = true) const;
     [[nodiscard]] vector<vector<int>> routes_constructor_with_hien_method() const;
     [[nodiscard]] vector<vector<int>> routes_constructor_with_direct_encoding() const;
 };
