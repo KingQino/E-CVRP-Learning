@@ -51,6 +51,21 @@ struct Parameters {
     double basin_guided_restart_probability; // BasinSearch: deprecated compatibility knob; guided restart is disabled in the current framework
     double basin_diversity_threshold;   // BasinSearch: maximum edge-overlap similarity allowed to skip incumbent basin
 
+    // TwoStageALNS parameters
+    double tsa_start_deviation;         // TwoStageALNS: initial record-deviation acceptance gap
+    double tsa_decay;                   // TwoStageALNS: adaptive weight decay
+    double tsa_score_accepted;          // TwoStageALNS: score for accepted solution
+    double tsa_score_improved;          // TwoStageALNS: score for improving solution
+    double tsa_score_global_best;       // TwoStageALNS: score for new best upper solution
+    double tsa_min_destroy_ratio;       // TwoStageALNS: minimum relative destroy size
+    double tsa_max_destroy_ratio;       // TwoStageALNS: maximum relative destroy size
+    int tsa_min_destroy_abs;            // TwoStageALNS: minimum absolute destroy size
+    int tsa_max_destroy_abs;            // TwoStageALNS: maximum absolute destroy size
+    double tsa_geo_destroy_rand_factor; // TwoStageALNS: geo destroy bias
+    double tsa_history_destroy_rand_factor; // TwoStageALNS: history destroy bias
+    double tsa_repair_rand_factor;      // TwoStageALNS: randomized regret repair factor
+    bool tsa_random_seed_customers;     // TwoStageALNS: use randomized seed customers in greedy sequential initialization
+
     // Constructor: Initializes default values
     Parameters() :
             algorithm(Algorithm::LAHC),
@@ -85,6 +100,20 @@ struct Parameters {
         basin_num_candidates = 5;
         basin_guided_restart_probability = 0.0;
         basin_diversity_threshold = 0.85;
+
+        tsa_start_deviation = 0.0167;
+        tsa_decay = 0.99;
+        tsa_score_accepted = 2.0;
+        tsa_score_improved = 4.0;
+        tsa_score_global_best = 10.0;
+        tsa_min_destroy_ratio = 0.10;
+        tsa_max_destroy_ratio = 0.40;
+        tsa_min_destroy_abs = 5;
+        tsa_max_destroy_abs = 150;
+        tsa_geo_destroy_rand_factor = 5.0;
+        tsa_history_destroy_rand_factor = 5.0;
+        tsa_repair_rand_factor = 1.5;
+        tsa_random_seed_customers = true;
     }
 };
 

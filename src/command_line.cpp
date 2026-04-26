@@ -78,6 +78,19 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.basin_num_candidates = get_int("basin_candidates", params.basin_num_candidates);
         params.basin_guided_restart_probability = get_double("basin_guided_prob", params.basin_guided_restart_probability);
         params.basin_diversity_threshold = get_double("basin_diversity", params.basin_diversity_threshold);
+        params.tsa_start_deviation = get_double("tsa_start_dev", params.tsa_start_deviation);
+        params.tsa_decay = get_double("tsa_decay", params.tsa_decay);
+        params.tsa_score_accepted = get_double("tsa_score_acc", params.tsa_score_accepted);
+        params.tsa_score_improved = get_double("tsa_score_imp", params.tsa_score_improved);
+        params.tsa_score_global_best = get_double("tsa_score_best", params.tsa_score_global_best);
+        params.tsa_min_destroy_ratio = get_double("tsa_min_destroy_ratio", params.tsa_min_destroy_ratio);
+        params.tsa_max_destroy_ratio = get_double("tsa_max_destroy_ratio", params.tsa_max_destroy_ratio);
+        params.tsa_min_destroy_abs = get_int("tsa_min_destroy_abs", params.tsa_min_destroy_abs);
+        params.tsa_max_destroy_abs = get_int("tsa_max_destroy_abs", params.tsa_max_destroy_abs);
+        params.tsa_geo_destroy_rand_factor = get_double("tsa_geo_bias", params.tsa_geo_destroy_rand_factor);
+        params.tsa_history_destroy_rand_factor = get_double("tsa_hist_bias", params.tsa_history_destroy_rand_factor);
+        params.tsa_repair_rand_factor = get_double("tsa_repair_bias", params.tsa_repair_rand_factor);
+        params.tsa_random_seed_customers = get_bool("tsa_random_seed", params.tsa_random_seed_customers);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -123,6 +136,19 @@ void CommandLine::display_help() {
               << "  -basin_candidates [int]      : BasinSearch promising basin candidates returned per cycle (default: 5)\n"
               << "  -basin_guided_prob [double]  : BasinSearch deprecated compatibility flag; guided restart is ignored (default: 0.00)\n"
               << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n";
+    std::cout << "  -tsa_start_dev [double]      : TwoStageALNS initial record-deviation gap (default: 0.0167)\n"
+              << "  -tsa_decay [double]          : TwoStageALNS adaptive-weight decay (default: 0.99)\n"
+              << "  -tsa_score_acc [double]      : TwoStageALNS score for accepted solutions (default: 2.0)\n"
+              << "  -tsa_score_imp [double]      : TwoStageALNS score for improving solutions (default: 4.0)\n"
+              << "  -tsa_score_best [double]     : TwoStageALNS score for new best upper solutions (default: 10.0)\n"
+              << "  -tsa_min_destroy_ratio [double] : TwoStageALNS minimum relative destroy size (default: 0.10)\n"
+              << "  -tsa_max_destroy_ratio [double] : TwoStageALNS maximum relative destroy size (default: 0.40)\n"
+              << "  -tsa_min_destroy_abs [int]   : TwoStageALNS minimum absolute destroy size (default: 5)\n"
+              << "  -tsa_max_destroy_abs [int]   : TwoStageALNS maximum absolute destroy size (default: 150)\n"
+              << "  -tsa_geo_bias [double]       : TwoStageALNS geo destroy bias (default: 5.0)\n"
+              << "  -tsa_hist_bias [double]      : TwoStageALNS history destroy bias (default: 5.0)\n"
+              << "  -tsa_repair_bias [double]    : TwoStageALNS randomized regret factor (default: 1.5)\n"
+              << "  -tsa_random_seed [0|1]       : TwoStageALNS randomized seed customers in greedy sequential initialization (default: 1)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 

@@ -72,6 +72,11 @@ TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
         fake_exe_str.c_str(),
         "-alg", "two_stage_alns",
         "-ins", "E-n29-k4-s7.evrp",
+        "-tsa_start_dev", "0.02",
+        "-tsa_decay", "0.97",
+        "-tsa_min_destroy_abs", "7",
+        "-tsa_geo_bias", "3.5",
+        "-tsa_random_seed", "0",
     };
     constexpr int argc = std::size(argv);
 
@@ -82,4 +87,9 @@ TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
     ::testing::internal::GetCapturedStdout();
 
     EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
+    EXPECT_DOUBLE_EQ(params.tsa_start_deviation, 0.02);
+    EXPECT_DOUBLE_EQ(params.tsa_decay, 0.97);
+    EXPECT_EQ(params.tsa_min_destroy_abs, 7);
+    EXPECT_DOUBLE_EQ(params.tsa_geo_destroy_rand_factor, 3.5);
+    EXPECT_FALSE(params.tsa_random_seed_customers);
 }
