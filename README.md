@@ -187,7 +187,7 @@
 | BACO     | Max Time      | C++           | Yes            |
 | CBACO-I  | Max Time      | C++           | Yes            |
 | TAMLS    | Max Time      | C++           | No             |
-| CBMA     | Max Time      | C++           | Yes            |
+| BMA      | Max Time      | C++           | Yes            |
 | B-LAHC   | Both          | C++           | Yes            |
 
 - MILP: [technical report](https://mavrovouniotis.github.io/EVRPcompetition2020/)
@@ -197,7 +197,7 @@
 - BACO: [paper](https://ieeexplore.ieee.org/document/9409782), [original code](https://github.com/Flyki/CEVRP), [modified code](https://github.com/KingQino/CBACO-Yahui/)
 - CBACO-I: [paper](https://ieeexplore.ieee.org/document/9684529), [original code](https://github.com/Flyki/CEVRP), [modified code](https://github.com/KingQino/CBACO-Yahui/)
 - TAMLS: [paper](https://ieeexplore.ieee.org/document/10382457)
-- CBMA: [paper](https://ieeexplore.ieee.org/abstract/document/10611804), [code](https://github.com/KingQino/CEVRP-with-Adaptive-Selection)
+- BMA: [paper](https://ieeexplore.ieee.org/abstract/document/10611804), [code](https://github.com/KingQino/CEVRP-with-Adaptive-Selection)
 
 *The modified code* includes my modifications on the original version, including (1) uniform stopping criteria, and (2) enhanced statistical logging.
 

@@ -10,6 +10,7 @@
 #include "preprocessor.hpp"
 #include "magic_enum.hpp"
 #include "stats_interface.hpp"
+#include "bma.hpp"
 #include "lahc.hpp"
 #include "shscs.hpp"
 #include "basin_search.hpp"
@@ -27,6 +28,18 @@ void run_algorithm(const int run, const Parameters* params, const int seed, vect
     auto* preprocessor = new Preprocessor(*instance, *params);
 
     switch (params->algorithm) {
+        case Algorithm::BMA: {
+            const auto bma = new Bma(seed, instance, preprocessor);
+            const double final_cost = bma->run();
+
+            #pragma omp critical
+            {
+                perf_of_trials[run - 1] = final_cost;
+            }
+
+            delete bma;
+            break;
+        }
         case Algorithm::LAHC: {
             const auto lahc = new Lahc(seed, instance, preprocessor);
             const double final_cost = lahc->run();  // 先计算，后记录

@@ -62,6 +62,16 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
+        params.bma_population_size = get_int("bma_pop", params.bma_population_size);
+        params.bma_elite_ratio = get_double("bma_elite", params.bma_elite_ratio);
+        params.bma_survival_ratio = get_double("bma_survive", params.bma_survival_ratio);
+        params.bma_immigrant_ratio = get_double("bma_imm", params.bma_immigrant_ratio);
+        params.bma_elite_immigrant_ratio = get_double("bma_elite_imm", params.bma_elite_immigrant_ratio);
+        params.bma_mutation_rate = get_double("bma_mut", params.bma_mutation_rate);
+        params.bma_local_search_coverage_factor = get_double("bma_cov", params.bma_local_search_coverage_factor);
+        params.bma_deep_intensify_ratio = get_double("bma_deep", params.bma_deep_intensify_ratio);
+        params.bma_local_search_idle_min = get_int("bma_idle_min", params.bma_local_search_idle_min);
+        params.bma_local_search_idle_max = get_int("bma_idle_max", params.bma_local_search_idle_max);
         params.basin_start_deviation = get_double("basin_start_dev", params.basin_start_deviation);
         params.basin_decay = get_double("basin_decay", params.basin_decay);
         params.basin_score_accepted = get_double("basin_score_acc", params.basin_score_accepted);
@@ -93,7 +103,7 @@ void CommandLine::display_help() {
     std::cout << "--------------------------------------------------- Parameters Instruction  ---------------------------------------------------" << std::endl;
     std::cout << "Usage: ./Run [options]\n"
               << "Options:\n"
-              << "  -alg [enum]                  : Algorithm name (e.g., Cbma, Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
+              << "  -alg [enum]                  : Algorithm name (e.g., Bma, Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
               << "  -ins [filename]              : Problem instance filename\n"
               << "  -log [0|1]                   : Enable logging (default: 0)\n"
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
@@ -103,10 +113,20 @@ void CommandLine::display_help() {
               << "  -seed [int]                  : Random seed (default: 0)\n"
               << "  -his_len [int]               : LAHC history length (ignored by SHSCS) (default: 5723)\n"
               << "  -max_attempts [int]          : LAHC max attempts for LeaderSingle (ignored by SHSCS) (default: 60)\n"
-              << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
+              << "  -low_margin [double]         : BMA/LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
               << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n"
+              << "  -bma_pop [int]               : BMA population size (default: 100)\n"
+              << "  -bma_elite [double]          : BMA elite ratio for chromosome pool (default: 0.20)\n"
+              << "  -bma_survive [double]        : BMA survivor ratio copied into next generation (default: 0.10)\n"
+              << "  -bma_imm [double]            : BMA immigrant ratio (default: 0.20)\n"
+              << "  -bma_elite_imm [double]      : BMA elite x immigrant offspring ratio (default: 0.40)\n"
+              << "  -bma_mut [double]            : BMA mutation probability per child (default: 0.20)\n"
+              << "  -bma_cov [double]            : BMA deep-search stagnation coverage factor (default: 1.50)\n"
+              << "  -bma_deep [double]           : BMA fraction of population receiving deep intensification (default: 0.30)\n"
+              << "  -bma_idle_min [int]          : BMA minimum failed-sweep limit in deep intensification (default: 4)\n"
+              << "  -bma_idle_max [int]          : BMA maximum failed-sweep limit in deep intensification (default: 40)\n"
               << "  -basin_start_dev [double]    : BasinSearch initial record-deviation gap (default: 0.0167)\n"
               << "  -basin_decay [double]        : BasinSearch adaptive-weight decay (default: 0.99)\n"
               << "  -basin_score_acc [double]    : BasinSearch score for accepted solutions (default: 2.0)\n"
@@ -177,7 +197,7 @@ std::string CommandLine::to_lowercase(const std::string &str) {
 Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
     const std::string lower_algo = to_lowercase(algo_str);
 
-    if (lower_algo == "cbma") return Algorithm::CBMA;
+    if (lower_algo == "bma" || lower_algo == "cbma") return Algorithm::BMA;
     if (lower_algo == "lahc") return Algorithm::LAHC;
     if (lower_algo == "shscs") return Algorithm::SHSCS;
     if (lower_algo == "basinsearch" || lower_algo == "basin_search") return Algorithm::BASINSEARCH;

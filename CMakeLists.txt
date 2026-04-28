@@ -49,6 +49,8 @@ set(DEPENDENCIES
         src/initializer.cpp
         include/individual.hpp
         src/individual.cpp
+        include/bma.hpp
+        src/bma.cpp
         include/lahc.hpp
         src/lahc.cpp
         include/shscs.hpp
@@ -63,6 +65,8 @@ set(DEPENDENCIES
         src/leader.cpp
         include/leader_single.hpp
         src/leader_single.cpp
+        include/leader_memetic.hpp
+        src/leader_memetic.cpp
         include/leader_sequential.hpp
         src/leader_sequential.cpp
 )
@@ -87,6 +91,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_executable(Tests tests/test_main.cpp ${DEPENDENCIES}
             tests/case_test.cpp
             tests/basin_search_test.cpp
+            tests/bma_test.cpp
             tests/two_stage_alns_test.cpp
             tests/command_line_test.cpp)
     target_include_directories(Tests PRIVATE include external/include)

@@ -83,3 +83,80 @@ TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
 
     EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
 }
+
+TEST(CommandLineTest, ParseBmaAlgorithmAlias) {
+    fs::path fake_executable = fs::current_path() / "Tests";
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::current_path() / "Run";
+    }
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
+    }
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "bma",
+        "-ins", "E-n29-k4-s7.evrp",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+    ::testing::internal::CaptureStdout();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(params.algorithm, Algorithm::BMA);
+}
+
+TEST(CommandLineTest, ParseBmaTuningParameters) {
+    fs::path fake_executable = fs::current_path() / "Tests";
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::current_path() / "Run";
+    }
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
+    }
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "bma",
+        "-bma_pop", "64",
+        "-bma_elite", "0.25",
+        "-bma_survive", "0.15",
+        "-bma_imm", "0.30",
+        "-bma_elite_imm", "0.55",
+        "-bma_mut", "0.18",
+        "-bma_cov", "2.25",
+        "-bma_deep", "0.40",
+        "-bma_idle_min", "6",
+        "-bma_idle_max", "28",
+        "-low_margin", "1.02",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+    ::testing::internal::CaptureStdout();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(params.algorithm, Algorithm::BMA);
+    EXPECT_EQ(params.bma_population_size, 64);
+    EXPECT_DOUBLE_EQ(params.bma_elite_ratio, 0.25);
+    EXPECT_DOUBLE_EQ(params.bma_survival_ratio, 0.15);
+    EXPECT_DOUBLE_EQ(params.bma_immigrant_ratio, 0.30);
+    EXPECT_DOUBLE_EQ(params.bma_elite_immigrant_ratio, 0.55);
+    EXPECT_DOUBLE_EQ(params.bma_mutation_rate, 0.18);
+    EXPECT_DOUBLE_EQ(params.bma_local_search_coverage_factor, 2.25);
+    EXPECT_DOUBLE_EQ(params.bma_deep_intensify_ratio, 0.40);
+    EXPECT_EQ(params.bma_local_search_idle_min, 6);
+    EXPECT_EQ(params.bma_local_search_idle_max, 28);
+    EXPECT_DOUBLE_EQ(params.low_opt_trigger_margin, 1.02);
+}
