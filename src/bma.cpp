@@ -33,6 +33,7 @@ Bma::Bma(const int seed, Case* instance, Preprocessor* preprocessor)
     deep_intensify_ratio = std::max(0.0, preprocessor->params.bma_deep_intensify_ratio);
     local_search_idle_min = std::max(1, preprocessor->params.bma_local_search_idle_min);
     local_search_idle_max = std::max(local_search_idle_min, preprocessor->params.bma_local_search_idle_max);
+    preprocessor->route_cap_ = std::max(1, std::min(preprocessor->route_cap_, 3 * instance->num_vehicle_));
 
     global_best_upper = std::make_unique<Individual>(instance, preprocessor);
     global_best_lower = std::make_unique<Individual>(instance, preprocessor);
@@ -46,6 +47,17 @@ Bma::Bma(const int seed, Case* instance, Preprocessor* preprocessor)
 
     last_population_best_upper = std::numeric_limits<double>::max();
     last_population_best_lower = std::numeric_limits<double>::max();
+    elite_chromosomes_buffer.reserve(std::max(2, population_size));
+    immigrant_chromosomes_buffer.reserve(std::max(1, population_size));
+    survivor_chromosomes_buffer.reserve(std::max(1, population_size));
+    survivor_buffer.reserve(std::max(1, population_size));
+    for (int i = 0; i < population_size; ++i) {
+        survivor_buffer.push_back(std::make_unique<Individual>(instance, preprocessor));
+    }
+    crossover_child_buffer.reserve(instance->num_customer_);
+    crossover_used_buffer.resize(instance->problem_size_, 0);
+    decoded_routes_buffer.reserve(preprocessor->route_cap_);
+    decoded_demands_buffer.reserve(preprocessor->route_cap_);
 }
 
 Bma::~Bma() {
@@ -267,24 +279,30 @@ void Bma::breed_next_population() {
     if (population.empty()) return;
 
     const int target_size = static_cast<int>(population.size());
+    const int survivor_limit = std::min(
+        target_size,
+        std::max(1, static_cast<int>(std::round(elite_survival_ratio * static_cast<double>(target_size)))));
     const int elite_count = std::max(2, static_cast<int>(std::round(elite_ratio * static_cast<double>(target_size))));
-    const int survivor_count = std::max(1, static_cast<int>(std::round(elite_survival_ratio * static_cast<double>(target_size))));
     const int immigrant_count = std::max(1, static_cast<int>(std::round(immigrant_ratio * static_cast<double>(target_size))));
     const int elite_immigrant_children = static_cast<int>(
-        std::round(elite_immigrant_child_ratio * static_cast<double>(std::max(0, target_size - survivor_count))));
+        std::round(elite_immigrant_child_ratio * static_cast<double>(std::max(0, target_size - survivor_limit))));
 
-    std::vector<std::vector<int>> elite_chromosomes;
-    elite_chromosomes.reserve(elite_count + 1);
+    elite_chromosomes_buffer.clear();
+    immigrant_chromosomes_buffer.clear();
+    survivor_chromosomes_buffer.clear();
+    elite_chromosomes_buffer.reserve(elite_count + 1);
+    immigrant_chromosomes_buffer.reserve(immigrant_count);
+    survivor_chromosomes_buffer.reserve(survivor_limit);
 
     const auto append_unique_chromosome = [&](std::vector<int> chromosome) {
         if (chromosome.size() != static_cast<size_t>(instance->num_customer_)) {
             return;
         }
-        if (std::none_of(elite_chromosomes.begin(), elite_chromosomes.end(),
+        if (std::none_of(elite_chromosomes_buffer.begin(), elite_chromosomes_buffer.end(),
                          [&](const std::vector<int>& existing) {
                              return existing == chromosome;
                          })) {
-            elite_chromosomes.push_back(std::move(chromosome));
+            elite_chromosomes_buffer.push_back(std::move(chromosome));
         }
     };
 
@@ -293,7 +311,7 @@ void Bma::breed_next_population() {
     }
 
     for (const auto& ind : population) {
-        if (static_cast<int>(elite_chromosomes.size()) >= elite_count) {
+        if (static_cast<int>(elite_chromosomes_buffer.size()) >= elite_count) {
             break;
         }
         if (has_feasible_lower_cost(*ind)) {
@@ -302,26 +320,18 @@ void Bma::breed_next_population() {
     }
 
     for (const auto& ind : population) {
-        if (static_cast<int>(elite_chromosomes.size()) >= elite_count) {
+        if (static_cast<int>(elite_chromosomes_buffer.size()) >= elite_count) {
             break;
         }
         append_unique_chromosome(ind->get_chromosome());
     }
 
-    std::vector<std::vector<int>> immigrant_chromosomes;
-    immigrant_chromosomes.reserve(immigrant_count);
     for (int i = 0; i < immigrant_count; ++i) {
-        immigrant_chromosomes.push_back(random_chromosome());
+        immigrant_chromosomes_buffer.push_back(random_chromosome());
     }
 
-    std::vector<std::unique_ptr<Individual>> next_population;
-    next_population.reserve(target_size);
-
-    std::vector<std::vector<int>> survivor_chromosomes;
-    survivor_chromosomes.reserve(survivor_count);
-
     const auto append_unique_survivor = [&](const Individual& ind) {
-        if (static_cast<int>(next_population.size()) >= std::min(survivor_count, target_size)) {
+        if (static_cast<int>(survivor_chromosomes_buffer.size()) >= survivor_limit) {
             return;
         }
         std::vector<int> chromosome = ind.get_chromosome();
@@ -329,13 +339,14 @@ void Bma::breed_next_population() {
             return;
         }
         const bool is_duplicate = std::any_of(
-            survivor_chromosomes.begin(), survivor_chromosomes.end(),
+            survivor_chromosomes_buffer.begin(), survivor_chromosomes_buffer.end(),
             [&](const std::vector<int>& existing) { return existing == chromosome; });
         if (is_duplicate) {
             return;
         }
-        survivor_chromosomes.push_back(std::move(chromosome));
-        next_population.push_back(std::make_unique<Individual>(ind));
+        const int slot = static_cast<int>(survivor_chromosomes_buffer.size());
+        survivor_chromosomes_buffer.push_back(std::move(chromosome));
+        *survivor_buffer[slot] = ind;
     };
 
     if (has_feasible_lower_cost(*global_best_lower)) {
@@ -343,7 +354,7 @@ void Bma::breed_next_population() {
     }
 
     for (const auto& ind : population) {
-        if (static_cast<int>(next_population.size()) >= std::min(survivor_count, target_size)) {
+        if (static_cast<int>(survivor_chromosomes_buffer.size()) >= survivor_limit) {
             break;
         }
         if (has_feasible_lower_cost(*ind)) {
@@ -352,63 +363,68 @@ void Bma::breed_next_population() {
     }
 
     for (const auto& ind : population) {
-        if (static_cast<int>(next_population.size()) >= std::min(survivor_count, target_size)) {
+        if (static_cast<int>(survivor_chromosomes_buffer.size()) >= survivor_limit) {
             break;
         }
         append_unique_survivor(*ind);
     }
 
-    std::uniform_int_distribution<int> elite_pick(0, static_cast<int>(elite_chromosomes.size()) - 1);
-    std::uniform_int_distribution<int> immigrant_pick(0, static_cast<int>(immigrant_chromosomes.size()) - 1);
+    int write_idx = 0;
+    for (; write_idx < static_cast<int>(survivor_chromosomes_buffer.size()); ++write_idx) {
+        *population[write_idx] = *survivor_buffer[write_idx];
+    }
+    const int actual_survivor_count = write_idx;
 
-    while (static_cast<int>(next_population.size()) < target_size && within_global_budget()) {
+    std::uniform_int_distribution<int> elite_pick(0, static_cast<int>(elite_chromosomes_buffer.size()) - 1);
+    std::uniform_int_distribution<int> immigrant_pick(0, static_cast<int>(immigrant_chromosomes_buffer.size()) - 1);
+
+    while (write_idx < target_size && within_global_budget()) {
         const int parent_a_idx = elite_pick(random_engine);
-        const std::vector<int>& parent_a = elite_chromosomes[parent_a_idx];
+        const std::vector<int>& parent_a = elite_chromosomes_buffer[parent_a_idx];
 
         const bool use_immigrant_parent =
-            ((static_cast<int>(next_population.size()) - survivor_count < elite_immigrant_children) ||
-             elite_chromosomes.size() < 2) &&
-            !immigrant_chromosomes.empty();
+            ((write_idx - actual_survivor_count < elite_immigrant_children) ||
+             elite_chromosomes_buffer.size() < 2) &&
+            !immigrant_chromosomes_buffer.empty();
 
         const std::vector<int>* parent_b = nullptr;
         if (use_immigrant_parent) {
-            parent_b = &immigrant_chromosomes[immigrant_pick(random_engine)];
+            parent_b = &immigrant_chromosomes_buffer[immigrant_pick(random_engine)];
         } else {
             int parent_b_idx = parent_a_idx;
             while (parent_b_idx == parent_a_idx) {
                 parent_b_idx = elite_pick(random_engine);
             }
-            parent_b = &elite_chromosomes[parent_b_idx];
+            parent_b = &elite_chromosomes_buffer[parent_b_idx];
         }
 
-        std::vector<int> child = order_crossover(parent_a, *parent_b);
+        order_crossover(parent_a, *parent_b, crossover_child_buffer);
         if (uniform_real_dist(random_engine) < mutation_rate) {
-            mutate_chromosome(child);
+            mutate_chromosome(crossover_child_buffer);
         }
 
-        auto offspring = std::make_unique<Individual>(instance, preprocessor);
-        decode_chromosome_into_individual(child, offspring.get());
-        next_population.push_back(std::move(offspring));
+        decode_chromosome_into_individual(crossover_child_buffer, population[write_idx].get());
+        ++write_idx;
     }
 
-    if (!next_population.empty()) {
-        population.swap(next_population);
+    if (write_idx < target_size) {
+        population.resize(write_idx);
     }
 }
 
-void Bma::update_global_upper(const Individual& ind) {
+void Bma::update_global_upper(const Individual& ind) const {
     if (ind.upper_cost < global_best_upper->upper_cost - EPSILON) {
         *global_best_upper = ind;
     }
 }
 
-void Bma::update_global_lower(const Individual& ind) {
+void Bma::update_global_lower(const Individual& ind) const {
     if (ind.lower_cost < global_best_lower->lower_cost - EPSILON) {
         *global_best_lower = ind;
     }
 }
 
-void Bma::ensure_global_lower_available() {
+void Bma::ensure_global_lower_available() const {
     if (global_best_lower->lower_cost < std::numeric_limits<double>::max() / 2.0) {
         return;
     }
@@ -431,14 +447,18 @@ std::vector<int> Bma::random_chromosome() {
     return chromosome;
 }
 
-std::vector<int> Bma::order_crossover(const std::vector<int>& parent_a, const std::vector<int>& parent_b) {
+void Bma::order_crossover(const std::vector<int>& parent_a, const std::vector<int>& parent_b, std::vector<int>& child) {
     const int n = static_cast<int>(parent_a.size());
     if (n <= 1 || parent_b.size() != parent_a.size()) {
-        return parent_a;
+        child = parent_a;
+        return;
     }
 
-    std::vector<int> child(n, -1);
-    std::vector<char> used(instance->problem_size_, 0);
+    child.assign(n, -1);
+    if (static_cast<int>(crossover_used_buffer.size()) < instance->problem_size_) {
+        crossover_used_buffer.resize(instance->problem_size_, 0);
+    }
+    std::fill(crossover_used_buffer.begin(), crossover_used_buffer.end(), 0);
 
     std::uniform_int_distribution<int> cut_dist(0, n - 1);
     int left = cut_dist(random_engine);
@@ -447,19 +467,17 @@ std::vector<int> Bma::order_crossover(const std::vector<int>& parent_a, const st
 
     for (int i = left; i <= right; ++i) {
         child[i] = parent_a[i];
-        used[parent_a[i]] = 1;
+        crossover_used_buffer[parent_a[i]] = 1;
     }
 
     int child_pos = (right + 1) % n;
     for (int offset = 0; offset < n; ++offset) {
         const int gene = parent_b[(right + 1 + offset) % n];
-        if (used[gene]) continue;
+        if (crossover_used_buffer[gene]) continue;
         child[child_pos] = gene;
-        used[gene] = 1;
+        crossover_used_buffer[gene] = 1;
         child_pos = (child_pos + 1) % n;
     }
-
-    return child;
 }
 
 void Bma::mutate_chromosome(std::vector<int>& chromosome) {
@@ -495,12 +513,21 @@ void Bma::mutate_chromosome(std::vector<int>& chromosome) {
 }
 
 void Bma::decode_chromosome_into_individual(const std::vector<int>& chromosome, Individual* ind) {
-    std::vector<std::vector<int>> routes;
-    initializer->prins_split(chromosome, routes);
+    decoded_routes_buffer.clear();
+    initializer->prins_split(chromosome, decoded_routes_buffer);
+    decoded_demands_buffer.clear();
+    decoded_demands_buffer.reserve(decoded_routes_buffer.size());
+    for (const auto& route : decoded_routes_buffer) {
+        int demand = 0;
+        for (int pos = 1; pos + 1 < static_cast<int>(route.size()); ++pos) {
+            demand += instance->get_customer_demand_(route[pos]);
+        }
+        decoded_demands_buffer.push_back(demand);
+    }
     ind->clean();
-    ind->load_routes(routes,
-                     instance->compute_total_distance(routes),
-                     instance->compute_demand_sum_per_route(routes));
+    ind->load_routes(decoded_routes_buffer,
+                     instance->compute_total_distance(decoded_routes_buffer),
+                     decoded_demands_buffer);
 }
 
 void Bma::open_log_for_evolution() {

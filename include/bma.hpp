@@ -62,6 +62,14 @@ public:
 private:
     double last_population_best_upper;
     double last_population_best_lower;
+    std::vector<std::vector<int>> elite_chromosomes_buffer;
+    std::vector<std::vector<int>> immigrant_chromosomes_buffer;
+    std::vector<std::vector<int>> survivor_chromosomes_buffer;
+    std::vector<std::unique_ptr<Individual>> survivor_buffer;
+    std::vector<int> crossover_child_buffer;
+    std::vector<char> crossover_used_buffer;
+    std::vector<std::vector<int>> decoded_routes_buffer;
+    std::vector<int> decoded_demands_buffer;
 
     [[nodiscard]] bool within_global_budget();
     void refresh_duration();
@@ -78,12 +86,12 @@ private:
     [[nodiscard]] static bool has_feasible_lower_cost(const Individual& ind);
     [[nodiscard]] static bool lower_aware_less(const std::unique_ptr<Individual>& lhs,
                                                const std::unique_ptr<Individual>& rhs);
-    void update_global_upper(const Individual& ind);
-    void update_global_lower(const Individual& ind);
-    void ensure_global_lower_available();
+    void update_global_upper(const Individual& ind) const;
+    void update_global_lower(const Individual& ind) const;
+    void ensure_global_lower_available() const;
 
     [[nodiscard]] std::vector<int> random_chromosome();
-    [[nodiscard]] std::vector<int> order_crossover(const std::vector<int>& parent_a, const std::vector<int>& parent_b);
+    void order_crossover(const std::vector<int>& parent_a, const std::vector<int>& parent_b, std::vector<int>& child);
     void mutate_chromosome(std::vector<int>& chromosome);
     void decode_chromosome_into_individual(const std::vector<int>& chromosome, Individual* ind);
 };

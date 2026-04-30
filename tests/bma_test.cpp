@@ -79,3 +79,21 @@ TEST_F(BmaTest, RunBuildsFiniteUpperAndLowerIncumbents) {
     EXPECT_LE(search.global_best_upper->upper_cost, search.global_best_lower->upper_cost + 1e6);
     expect_valid_customer_assignment(*search.global_best_upper, *instance);
 }
+
+TEST_F(BmaTest, BmaUsesReducedRouteCapacitySetting) {
+    const Parameters params = make_bma_params();
+    auto preprocessor = make_preprocessor(params, 5'000.0);
+    Bma search(params.seed, instance.get(), preprocessor.get());
+
+    search.initialize_heuristic();
+
+    ASSERT_FALSE(search.population.empty());
+    EXPECT_EQ(preprocessor->route_cap_, 3 * instance->num_vehicle_);
+    EXPECT_EQ(search.global_best_upper->route_cap, preprocessor->route_cap_);
+    EXPECT_EQ(search.global_best_lower->route_cap, preprocessor->route_cap_);
+
+    for (const auto& ind : search.population) {
+        EXPECT_EQ(ind->route_cap, preprocessor->route_cap_);
+        EXPECT_EQ(ind->node_cap, preprocessor->node_cap_);
+    }
+}
