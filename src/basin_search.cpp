@@ -326,7 +326,7 @@ void BasinSearch::construct_random_seed(Individual* seed_solution) const {
 
 void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
     construct_random_seed(seed_solution);
-    leader->sweep_descent(seed_solution);
+    leader->greedy_descent(seed_solution);
 }
 
 // Working-solution conversion.
