@@ -190,7 +190,7 @@ void BasinSearch::restart_heuristic() {
     ++cycle_idx;
     last_seed_label = "random";
     ++random_restart_count;
-    prepare_random_seed(current.get());
+    construct_random_seed(current.get());
     update_global_bests(*current, false);
 
     if (enable_logging) {
