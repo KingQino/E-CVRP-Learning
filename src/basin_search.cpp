@@ -238,25 +238,17 @@ void BasinSearch::run_bootstrap_cycle() {
 }
 
 void BasinSearch::run_heuristic() {
-    run_alns_stage(*current);
-
-    last_candidate_count = static_cast<int>(promising_candidates.size());
-
-    BasinCandidate* selected_candidate = select_basin_candidate();
-    if (selected_candidate == nullptr) return;
-
-    last_selected_upper_cost = selected_candidate->solution->upper_cost;
-    last_selected_lower_cost = selected_candidate->solution->lower_cost;
+    last_candidate_count = 1;
+    last_candidate_selection_mode = "restart_direct";
+    last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
+    last_selected_upper_cost = current->upper_cost;
+    last_selected_lower_cost = current->lower_cost;
     log_cycle_candidate_selected();
 
     if (within_global_budget()) {
-        selected_candidate->solution->lower_cost = std::numeric_limits<double>::max();
-        update_global_bests(*selected_candidate->solution, false);
-
-        last_selected_upper_cost = selected_candidate->solution->upper_cost;
-        last_selected_lower_cost = selected_candidate->solution->lower_cost;
-
-        run_lahc_stage(*selected_candidate->solution);
+        current->lower_cost = std::numeric_limits<double>::max();
+        update_global_bests(*current, false);
+        run_lahc_stage(*current);
     }
 
     log_cycle_end();
@@ -326,7 +318,7 @@ void BasinSearch::construct_random_seed(Individual* seed_solution) const {
 
 void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
     construct_random_seed(seed_solution);
-    leader->sweep_descent(seed_solution);
+    leader->greedy_descent(seed_solution);
 }
 
 // Working-solution conversion.
