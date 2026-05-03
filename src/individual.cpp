@@ -163,7 +163,7 @@ void Individual::clean() {
     memset(this->demand_sum_per_route, 0, sizeof(int) * route_cap);
     this->num_routes = 0;
     this->upper_cost = 0.;
-    this->lower_cost = 0.;
+    this->lower_cost = numeric_limits<double>::max();
 }
 
 void Individual::load_routes(const vector<vector<int>>& routes, const double upper_cost,

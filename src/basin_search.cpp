@@ -151,6 +151,8 @@ double BasinSearch::run() {
         run_heuristic();
     }
 
+    ensure_lower_incumbent_for_output();
+
     if (preprocessor->params.enable_final_refinement) {
         if (enable_logging) {
             const auto t0 = std::chrono::high_resolution_clock::now();
@@ -293,6 +295,32 @@ bool BasinSearch::within_global_budget() {
         refresh_duration();
     }
     return stop_criteria == 0 ? !stop_criteria_max_evals() : !stop_criteria_max_exec_time(duration);
+}
+
+bool BasinSearch::has_valid_lower_incumbent() const {
+    return global_best_lower->num_routes > 0 &&
+           std::isfinite(global_best_lower->lower_cost) &&
+           global_best_lower->lower_cost < std::numeric_limits<double>::max() / 4.0;
+}
+
+void BasinSearch::ensure_lower_incumbent_for_output() const {
+    if (has_valid_lower_incumbent()) return;
+
+    const Individual* fallback = nullptr;
+    if (global_best_upper->num_routes > 0 &&
+        std::isfinite(global_best_upper->upper_cost) &&
+        global_best_upper->upper_cost < std::numeric_limits<double>::max() / 4.0) {
+        fallback = global_best_upper.get();
+    } else if (current->num_routes > 0 &&
+               std::isfinite(current->upper_cost) &&
+               current->upper_cost < std::numeric_limits<double>::max() / 4.0) {
+        fallback = current.get();
+    }
+
+    if (fallback != nullptr) {
+        *global_best_lower = *fallback;
+        global_best_lower->lower_cost = std::numeric_limits<double>::max();
+    }
 }
 
 void BasinSearch::update_global_bests(const Individual& ind, const bool follower_checked) const {

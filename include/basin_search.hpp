@@ -198,6 +198,8 @@ private:
     void reset_adaptive_state();
     void refresh_duration();
     [[nodiscard]] bool within_global_budget();
+    [[nodiscard]] bool has_valid_lower_incumbent() const;
+    void ensure_lower_incumbent_for_output() const;
     void run_follower_and_update(Individual* ind);
     void update_global_bests(const Individual& ind, bool follower_checked) const;
     void construct_random_seed(Individual* seed_solution) const;
