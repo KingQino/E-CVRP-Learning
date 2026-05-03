@@ -62,17 +62,38 @@ public:
 private:
     double last_population_best_upper;
     double last_population_best_lower;
+    int last_unique_chromosome_count;
+    double last_unique_chromosome_ratio;
+    int last_light_offspring_count;
+    int last_light_offspring_improved_count;
+    double last_light_offspring_improved_ratio;
+    double last_topk_run_refine_gap_avg;
+    double last_topk_run_refine_gap_max;
+    double last_topk_run_refine_rel_gap_avg;
+    long diagnostic_generation_count;
+    double diagnostic_unique_chromosome_ratio_sum;
+    double diagnostic_light_offspring_improved_ratio_sum;
+    double diagnostic_topk_run_refine_rel_gap_sum;
+    long diagnostic_topk_run_refine_sample_count;
     std::vector<std::vector<int>> elite_chromosomes_buffer;
+    std::vector<double> elite_parent_upper_buffer;
     std::vector<std::vector<int>> immigrant_chromosomes_buffer;
     std::vector<std::vector<int>> survivor_chromosomes_buffer;
     std::vector<std::unique_ptr<Individual>> survivor_buffer;
+    std::vector<double> offspring_parent_best_upper_buffer;
+    std::vector<char> offspring_needs_light_eval_buffer;
     std::vector<int> crossover_child_buffer;
     std::vector<char> crossover_used_buffer;
     std::vector<std::vector<int>> decoded_routes_buffer;
     std::vector<int> decoded_demands_buffer;
+    std::unique_ptr<Individual> diagnostic_individual_buffer;
 
     [[nodiscard]] bool within_global_budget();
     void refresh_duration();
+    void reset_generation_diagnostics();
+    void finalize_generation_diagnostics();
+    [[nodiscard]] int count_unique_chromosomes() const;
+    void evaluate_topk_run_refine_gap();
 
     void seed_initial_population();
     void intensify_population();

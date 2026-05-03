@@ -7,7 +7,9 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -96,4 +98,43 @@ TEST_F(BmaTest, BmaUsesReducedRouteCapacitySetting) {
         EXPECT_EQ(ind->route_cap, preprocessor->route_cap_);
         EXPECT_EQ(ind->node_cap, preprocessor->node_cap_);
     }
+}
+
+TEST_F(BmaTest, LoggingOutputsDiagnosticColumnsAndProfileFields) {
+    Parameters params = make_bma_params();
+    params.enable_logging = true;
+    const fs::path stats_root = fs::temp_directory_path() / "bma_logging_diagnostics_test";
+    fs::remove_all(stats_root);
+    params.k_stats_path = stats_root.string();
+
+    auto preprocessor = make_preprocessor(params, 8'000.0);
+    Bma search(params.seed, instance.get(), preprocessor.get());
+
+    const double final_cost = search.run();
+    EXPECT_TRUE(std::isfinite(final_cost));
+
+    const fs::path output_dir = stats_root / "BMA" / instance->instance_name_ / std::to_string(params.seed);
+    const fs::path evol_path = output_dir / ("evols." + instance->instance_name_ + ".csv");
+    const fs::path profile_path = output_dir / ("profile." + instance->instance_name_ + ".txt");
+
+    ASSERT_TRUE(fs::exists(evol_path));
+    ASSERT_TRUE(fs::exists(profile_path));
+
+    std::ifstream evol_file(evol_path);
+    std::string evol_header;
+    ASSERT_TRUE(static_cast<bool>(std::getline(evol_file, evol_header)));
+    EXPECT_NE(evol_header.find("unique_chromosomes"), std::string::npos);
+    EXPECT_NE(evol_header.find("light_offspring_improved_ratio"), std::string::npos);
+    EXPECT_NE(evol_header.find("topk_run_refine_rel_gap_avg"), std::string::npos);
+
+    std::ifstream profile_file(profile_path);
+    std::stringstream profile_buffer;
+    profile_buffer << profile_file.rdbuf();
+    const std::string profile_text = profile_buffer.str();
+    EXPECT_NE(profile_text.find("avg_unique_chromosome_ratio="), std::string::npos);
+    EXPECT_NE(profile_text.find("avg_light_offspring_improved_ratio="), std::string::npos);
+    EXPECT_NE(profile_text.find("avg_topk_run_refine_rel_gap="), std::string::npos);
+    EXPECT_NE(profile_text.find("last_topk_run_refine_gap_avg="), std::string::npos);
+
+    fs::remove_all(stats_root);
 }
