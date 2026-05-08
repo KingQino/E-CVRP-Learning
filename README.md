@@ -22,7 +22,7 @@
   3. [Algorithms](#Algorithms)
   4. [Experiments](#Experiments)
   5. [Script](#Script)
-  7. [Licence](#Licence)
+  6. [Licence](#Licence)
 
 
 
