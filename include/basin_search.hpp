@@ -38,7 +38,7 @@ public:
     double num_successful_moves_per_history; // Successful LAHC moves counted in the current history window.
     double ratio_successful_moves;           // Success ratio measured over the most recent LAHC history window.
     double low_opt_trigger_margin;           // Upper-cost threshold that triggers follower evaluation in LAHC.
-    vector<double> history_list; // LAHC acceptance history window.
+    std::vector<double> history_list; // LAHC acceptance history window.
 
     std::unique_ptr<Individual> current;           // Incumbent manipulated by the active stage.
     std::unique_ptr<Individual> alns_candidate;    // Scratch solution rebuilt inside ALNS.
@@ -67,19 +67,19 @@ public:
 private:
     // Reusable scratch buffers for hot ALNS operator paths.
     struct ScratchBuffers {
-        vector<int> customer_pool;
-        vector<int> selected_customers;
-        vector<int> rebuilt_demands;
-        vector<vector<int>> rebuilt_routes;
-        vector<char> node_marks;
+        std::vector<int> customer_pool;
+        std::vector<int> selected_customers;
+        std::vector<int> rebuilt_demands;
+        std::vector<std::vector<int>> rebuilt_routes;
+        std::vector<char> node_marks;
     };
 
 
     // Lightweight route containers used during ruin-and-recreate.
     struct WorkingSolution {
-        vector<vector<int>> routes;
-        vector<int> route_demands;
-        vector<int> removed_customers;
+        std::vector<std::vector<int>> routes;
+        std::vector<int> route_demands;
+        std::vector<int> removed_customers;
         double total_cost;
     };
 
@@ -165,8 +165,8 @@ private:
     double stage_best_upper_cost; // Best upper cost found in the current ALNS stage.
     int last_destroy_idx;
     int last_repair_idx;
-    string last_seed_label;
-    string last_candidate_selection_mode;
+    std::string last_seed_label;
+    std::string last_candidate_selection_mode;
     int last_candidate_count;
     double last_selected_upper_cost;
     double last_selected_lower_cost;
@@ -204,11 +204,11 @@ private:
     static void export_working_solution(const Individual* ind, WorkingSolution& work);
     void load_working_solution(Individual* ind, const WorkingSolution& work) const;
     int calc_destroy_count();
-    void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers);
+    void remove_customers_from_routes(WorkingSolution& work, const std::vector<int>& selected_customers);
     void destroy_random(WorkingSolution& work);
     void destroy_geo(WorkingSolution& work);
     void apply_destroy(WorkingSolution& work, DestroyMethod method);
-    [[nodiscard]] bool find_best_insertion(const vector<int>& route, int customer, int& best_pos, double& best_delta) const;
+    [[nodiscard]] bool find_best_insertion(const std::vector<int>& route, int customer, int& best_pos, double& best_delta) const;
     [[nodiscard]] double route_cost_for_new_customer(int customer) const;
     void insert_customer(WorkingSolution& work, int route_idx, int customer, int insert_pos, double route_delta) const;
     bool repair_regret2(WorkingSolution& work, double randomized_factor);

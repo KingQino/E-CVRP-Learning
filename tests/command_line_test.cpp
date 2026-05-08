@@ -9,7 +9,9 @@
 
 namespace fs = std::filesystem;
 
-TEST(CommandLineTest, ParseParametersPathOutput) {
+namespace {
+
+fs::path find_fake_executable() {
     fs::path fake_executable = fs::current_path() / "Tests";
     if (!fs::exists(fake_executable)) {
         fake_executable = fs::current_path() / "Run";
@@ -17,6 +19,13 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
     if (!fs::exists(fake_executable)) {
         fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
     }
+    return fake_executable;
+}
+
+} // namespace
+
+TEST(CommandLineTest, ParseParametersPathOutput) {
+    const fs::path fake_executable = find_fake_executable();
     ASSERT_TRUE(fs::exists(fake_executable));
 
     const std::string fake_exe_str = fake_executable.string();
@@ -57,13 +66,7 @@ TEST(CommandLineTest, ParseParametersPathOutput) {
 }
 
 TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
-    fs::path fake_executable = fs::current_path() / "Tests";
-    if (!fs::exists(fake_executable)) {
-        fake_executable = fs::current_path() / "Run";
-    }
-    if (!fs::exists(fake_executable)) {
-        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
-    }
+    const fs::path fake_executable = find_fake_executable();
     ASSERT_TRUE(fs::exists(fake_executable));
 
     const std::string fake_exe_str = fake_executable.string();
@@ -84,45 +87,50 @@ TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
     EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
 }
 
-TEST(CommandLineTest, WarnsThatBasinHistoryBiasIsIgnored) {
-    fs::path fake_executable = fs::current_path() / "Tests";
-    if (!fs::exists(fake_executable)) {
-        fake_executable = fs::current_path() / "Run";
-    }
-    if (!fs::exists(fake_executable)) {
-        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
-    }
+TEST(CommandLineTest, ShortHelpFlagExitsSuccessfully) {
+    const fs::path fake_executable = find_fake_executable();
     ASSERT_TRUE(fs::exists(fake_executable));
 
     const std::string fake_exe_str = fake_executable.string();
 
     const char* argv[] = {
         fake_exe_str.c_str(),
-        "-alg", "BasinSearch",
-        "-basin_hist_bias", "5.0",
+        "-h",
     };
     constexpr int argc = std::size(argv);
 
-    CommandLine cmd(argc, const_cast<char**>(argv));
-    Parameters params;
-
-    ::testing::internal::CaptureStdout();
-    ::testing::internal::CaptureStderr();
-    cmd.parse_parameters(params);
-    ::testing::internal::GetCapturedStdout();
-    const std::string err = ::testing::internal::GetCapturedStderr();
-
-    EXPECT_NE(err.find("-basin_hist_bias is ignored"), std::string::npos);
+    EXPECT_EXIT(
+        {
+            CommandLine cmd(argc, const_cast<char**>(argv));
+            (void)cmd;
+        },
+        ::testing::ExitedWithCode(0),
+        "");
 }
 
-TEST(CommandLineTest, LegacyCbmaAliasFallsBackToLahcWithWarning) {
-    fs::path fake_executable = fs::current_path() / "Tests";
-    if (!fs::exists(fake_executable)) {
-        fake_executable = fs::current_path() / "Run";
-    }
-    if (!fs::exists(fake_executable)) {
-        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
-    }
+TEST(CommandLineTest, LongHelpFlagExitsSuccessfully) {
+    const fs::path fake_executable = find_fake_executable();
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-help",
+    };
+    constexpr int argc = std::size(argv);
+
+    EXPECT_EXIT(
+        {
+            CommandLine cmd(argc, const_cast<char**>(argv));
+            (void)cmd;
+        },
+        ::testing::ExitedWithCode(0),
+        "");
+}
+
+TEST(CommandLineTest, UnknownAlgorithmExitsWithError) {
+    const fs::path fake_executable = find_fake_executable();
     ASSERT_TRUE(fs::exists(fake_executable));
 
     const std::string fake_exe_str = fake_executable.string();
@@ -133,15 +141,12 @@ TEST(CommandLineTest, LegacyCbmaAliasFallsBackToLahcWithWarning) {
     };
     constexpr int argc = std::size(argv);
 
-    CommandLine cmd(argc, const_cast<char**>(argv));
-    Parameters params;
-
-    ::testing::internal::CaptureStdout();
-    ::testing::internal::CaptureStderr();
-    cmd.parse_parameters(params);
-    ::testing::internal::GetCapturedStdout();
-    const std::string err = ::testing::internal::GetCapturedStderr();
-
-    EXPECT_EQ(params.algorithm, Algorithm::LAHC);
-    EXPECT_NE(err.find("Unknown algorithm 'cbma'"), std::string::npos);
+    EXPECT_EXIT(
+        {
+            CommandLine cmd(argc, const_cast<char**>(argv));
+            Parameters params;
+            cmd.parse_parameters(params);
+        },
+        ::testing::ExitedWithCode(1),
+        "Unknown algorithm 'cbma'");
 }

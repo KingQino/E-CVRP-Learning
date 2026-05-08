@@ -4,6 +4,8 @@
 
 #include "preprocessor.hpp"
 
+using namespace std;
+
 const int Preprocessor::MAX_EVALUATION_FACTOR = 25'000;
 
 Preprocessor::Preprocessor(const Case &c, const Parameters &params) : c(c), params(params) {

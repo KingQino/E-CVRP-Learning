@@ -52,3 +52,14 @@ TEST_F(CaseTest, Constructor) {
     EXPECT_LT(28, instance->problem_size_);
     EXPECT_FALSE(instance->is_charging_station(29)); // 不应测试越界节点
 }
+
+TEST_F(CaseTest, ReadProblemThrowsWhenFileCannotBeOpened) {
+    const fs::path missing_file = fs::path(__FILE__).parent_path() / "__missing_instance__.evrp";
+
+    try {
+        instance->read_problem(missing_file);
+        FAIL() << "Expected read_problem() to throw for an unreadable file.";
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("Failed to open file:"), std::string::npos);
+    }
+}

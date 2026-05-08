@@ -21,8 +21,8 @@ struct Station {
 struct ChargingMeta {
     double cost{};          // cost after applying recharging decision
     int num_stations{};     // num of stations
-    vector<int> chosen_pos; // chosen position
-    vector<int> chosen_sta; // chosen station
+    std::vector<int> chosen_pos; // chosen position
+    std::vector<int> chosen_sta; // chosen station
 };
 
 class Follower {
@@ -72,9 +72,9 @@ public:
         int cur_upper_bound, const int* route, int length, const double* accumulated_distance) const;
     double insert_station_by_all_enumeration(int* repaired_route, int& repaired_length) const;
     ChargingMeta try_enumerate_n_stations_to_route(int m_len, int n_len, int* chosen_sta, int* chosen_pos, double& cost,
-        int cur_upper_bound, const int* route, int length, const vector<double>& accumulated_distance) const;
+        int cur_upper_bound, const int* route, int length, const std::vector<double>& accumulated_distance) const;
 
-    friend ostream& operator<<(ostream& os, const Follower& follower);
+    friend std::ostream& operator<<(std::ostream& os, const Follower& follower);
 };
 
 #endif //FOLLOWER_HPP

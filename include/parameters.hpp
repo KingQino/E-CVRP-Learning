@@ -8,16 +8,14 @@
 #include<iostream>
 #include<string>
 
-using namespace std;
-
 enum class Algorithm { LAHC, SHSCS, BASINSEARCH, TWOSTAGEALNS };
 
 struct Parameters {
     // Running parameters
-    string k_data_path;         // Path to the data directory
-    string k_stats_path;        // Path to the statistics directory
+    std::string k_data_path;         // Path to the data directory
+    std::string k_stats_path;        // Path to the statistics directory
     Algorithm algorithm;        // Algorithm name
-    string instance;            // Problem instance name
+    std::string instance;            // Problem instance name
     bool enable_logging;        // Enable logging
     int stop_criteria;          // Stopping criteria (e.g., max evaluations used)
     bool enable_multithreading; // Enable multi-threading

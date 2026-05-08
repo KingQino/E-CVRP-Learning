@@ -11,6 +11,7 @@
 #include <numeric>
 
 namespace fs = std::filesystem;
+using namespace std;
 
 // Construction and core lifecycle.
 

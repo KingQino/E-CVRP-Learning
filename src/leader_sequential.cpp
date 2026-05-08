@@ -6,6 +6,8 @@
 #include <chrono>
 #include <iomanip>
 
+using namespace std;
+
 LeaderSequential::LeaderSequential(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : Leader(engine, instance, preprocessor),
       op_selector(0, kNumOps - 1) {

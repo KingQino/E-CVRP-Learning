@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <limits>
 
+using namespace std;
+
 namespace {
 
 struct GreedySeedPriority {

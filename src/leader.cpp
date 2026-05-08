@@ -4,6 +4,7 @@
 
 #include "leader.hpp"
 
+using namespace std;
 
 Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : instance(instance),

@@ -12,6 +12,22 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+
+std::string normalize_key(std::string key) {
+    while (!key.empty() && key.front() == '-') {
+        key.erase(0, 1);
+    }
+    return key;
+}
+
+bool is_help_flag(const std::string& raw_key) {
+    const std::string key = normalize_key(raw_key);
+    return key == "h" || key == "help";
+}
+
+} // namespace
+
 CommandLine::CommandLine(const int argc, char* argv[]) {
     try {
         const fs::path exec_path = fs::canonical(argv[0]);  // get the absolute path of the executable
@@ -23,24 +39,21 @@ CommandLine::CommandLine(const int argc, char* argv[]) {
         std::exit(1);
     }
 
-    for (int i = 1; i < argc; i += 2) {
-        if (i + 1 < argc) { // Ensure there's a value after the key
-            std::string key = argv[i];
-            const std::string value = argv[i + 1];
-
-            // Remove leading '-' or '--' if present
-            if (key[0] == '-') key.erase(0, 1);
-            if (key[0] == '-') key.erase(0, 1);
-
-            arguments[key] = value;
-        } else {
-            std::cerr << "Warning: Missing value for argument '" << argv[i] << "'" << std::endl;
+    for (int i = 1; i < argc;) {
+        const std::string raw_key = argv[i];
+        if (is_help_flag(raw_key)) {
+            display_help();
+            std::exit(0);
         }
-    }
 
-    if (arguments.count("help") || arguments.count("h")) {
-        display_help();
-        std::exit(0);
+        if (i + 1 >= argc) {
+            std::cerr << "Warning: Missing value for argument '" << argv[i] << "'" << std::endl;
+            ++i;
+            continue;
+        }
+
+        arguments[normalize_key(raw_key)] = argv[i + 1];
+        i += 2;
     }
 }
 
@@ -180,6 +193,6 @@ Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
     if (lower_algo == "basinsearch" || lower_algo == "basin_search") return Algorithm::BASINSEARCH;
     if (lower_algo == "twostagealns" || lower_algo == "two_stage_alns") return Algorithm::TWOSTAGEALNS;
 
-    std::cerr << "Warning: Unknown algorithm '" << algo_str << "', defaulting to Lahc.\n";
-    return Algorithm::LAHC; // Default to Lahc if input is invalid
+    throw std::invalid_argument(
+        "Unknown algorithm '" + algo_str + "'. Supported algorithms: Lahc, Shscs, BasinSearch, TwoStageAlns.");
 }

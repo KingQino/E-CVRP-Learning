@@ -87,47 +87,57 @@ void run_algorithm(const int run, const Parameters* params, const int seed, vect
 }
 
 int main(int argc, char* argv[]) {
-    // === 1. Parameter parsing ===
-    Parameters params;
-    CommandLine cmd(argc, argv);
-    cmd.parse_parameters(params);
+    try {
+        // === 1. Parameter parsing ===
+        Parameters params;
+        CommandLine cmd(argc, argv);
+        cmd.parse_parameters(params);
 
-    // === 2. Performance indicator for multiple trials ===
-    vector<double> perf_of_trials(MAX_TRIALS, 0.0);
-
-    // === 3. Algorithm running ===
-    if (!params.enable_multithreading) {
-        run_algorithm(1, &params, params.seed, std::ref(perf_of_trials));
-    } else {
-        #pragma omp parallel for default(none) shared(params, perf_of_trials)
-        for (int run = 1; run <= MAX_TRIALS; ++run) {
-            run_algorithm(run, &params, run, perf_of_trials);
+        // Validate the requested instance once before the parallel worker loop starts.
+        {
+            Case validation_case(params.k_data_path, params.instance);
         }
-    }
 
-    if (params.enable_logging) {
-        // === 4. Determining file path ===
-        fs::path stats_dir = fs::path(params.k_stats_path) /
-                             enum_name(params.algorithm) /
-                             params.instance.substr(0, params.instance.find('.'));
-        fs::path stats_file = stats_dir / ("stats." + params.instance);
+        // === 2. Performance indicator for multiple trials ===
+        vector<double> perf_of_trials(MAX_TRIALS, 0.0);
 
-        // === 5. Saving statistical info ===
-        StatsInterface::create_directories_if_not_exists(stats_dir);
-        StatsInterface::stats_for_multiple_trials(stats_file, perf_of_trials);
-    }
-
-    // === 6. Console output ===
-    if (!params.enable_multithreading) {
-        std::cout << std::fixed << std::setprecision(2) << perf_of_trials[0] << std::endl;
-    } else {
-        Indicators indicators = StatsInterface::calculate_statistical_indicators(perf_of_trials);
-        if (indicators.min < 1e-6 || indicators.avg > 1e18) {
-            std::cout << std::fixed << std::setprecision(2) << 99999999.99 << std::endl;  // If the minimum value is less than 1e6, print a large number
+        // === 3. Algorithm running ===
+        if (!params.enable_multithreading) {
+            run_algorithm(1, &params, params.seed, std::ref(perf_of_trials));
         } else {
-            std::cout << std::fixed << std::setprecision(2) << indicators.avg << std::endl;
+            #pragma omp parallel for default(none) shared(params, perf_of_trials)
+            for (int run = 1; run <= MAX_TRIALS; ++run) {
+                run_algorithm(run, &params, run, perf_of_trials);
+            }
         }
-    }
 
-    return 0;
+        if (params.enable_logging) {
+            // === 4. Determining file path ===
+            fs::path stats_dir = fs::path(params.k_stats_path) /
+                                 enum_name(params.algorithm) /
+                                 params.instance.substr(0, params.instance.find('.'));
+            fs::path stats_file = stats_dir / ("stats." + params.instance);
+
+            // === 5. Saving statistical info ===
+            StatsInterface::create_directories_if_not_exists(stats_dir);
+            StatsInterface::stats_for_multiple_trials(stats_file, perf_of_trials);
+        }
+
+        // === 6. Console output ===
+        if (!params.enable_multithreading) {
+            std::cout << std::fixed << std::setprecision(2) << perf_of_trials[0] << std::endl;
+        } else {
+            Indicators indicators = StatsInterface::calculate_statistical_indicators(perf_of_trials);
+            if (indicators.min < 1e-6 || indicators.avg > 1e18) {
+                std::cout << std::fixed << std::setprecision(2) << 99999999.99 << std::endl;  // If the minimum value is less than 1e6, print a large number
+            } else {
+                std::cout << std::fixed << std::setprecision(2) << indicators.avg << std::endl;
+            }
+        }
+
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Fatal error: " << e.what() << std::endl;
+        return EXIT_FAILURE;
+    }
 }
