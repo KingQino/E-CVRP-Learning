@@ -2,12 +2,18 @@
 
 - This project contains a specific algorithm implementation for solving Electric Capacitated Vehicle Routing Problem (E-CVRP).
 
-- **b-LAHC** is evaluated on a widely used benchmark suite developed for the **IEEE WCCI-2020 Competition on Evolutionary Computation for the Electric Vehicle Routing Problem (EVRP)**.
-  In total, **41 benchmark instances** are considered, including **17 original WCCI-2020 EVRP instances** [@mavrovouniotis2020techreport] and **24 additional instances from the extended benchmark suite** [@mavrovouniotis2020benchmark].
-
 - Paper:
 
-  > Our paper.
+  ```bibtex
+  @article{qin2026bilevel,
+    title={Bilevel Late Acceptance Hill Climbing for the Electric Capacitated Vehicle Routing Problem},
+    author={Qin, Yinghao and Bazargani, Mosab and Burke, Edmund K and Coello, Carlos A Coello and Song, Zhongmin and Chen, Jun},
+    journal={arXiv preprint arXiv:2604.13013},
+    year={2026}
+  }
+  ```
+
+  
 
 - **Table of Contents**
 
@@ -16,7 +22,6 @@
   3. [Algorithms](#Algorithms)
   4. [Experiments](#Experiments)
   5. [Script](#Script)
-  6. [References](#References)
   7. [Licence](#Licence)
 
 
@@ -177,24 +182,35 @@
 ### Overview of Methods on the WCCI-2020 EVRP Benchmark
 
 | Methods  | Stop Criteria | Language/Tool | Code Available |
-| -------- | ------------- | ------------- | -------------- |
-| MILP     | Max Evals     | Gurobi        | No             |
-| VNS      | Max Evals     | C++           | Yes            |
-| SA       | Max Evals     | C++           | No             |
-| GA       | Max Evals     | C++           | Yes            |
-| HHASA-TS | Max Evals     | MATLAB        | Yes            |
-| BACO     | Max Time      | C++           | Yes            |
-| CBACO-I  | Max Time      | C++           | Yes            |
-| TAMLS    | Max Time      | C++           | No             |
-| B-LAHC   | Both          | C++           | Yes            |
+|----------|---------------|--------------|----------------|
+| MILP     | Max Evals     | Gurobi       | No             |
+| VNS      | Max Evals     | C++          | Yes            |
+| SA       | Max Evals     | C++          | No             |
+| GA       | Max Evals     | C++          | Yes            |
+| HHASA-TS | Max Evals     | MATLAB       | Yes            |
+| BACO     | Max Time      | C++          | Yes            |
+| CBACO-I  | Max Time      | C++          | Yes            |
+| TAMLS    | Max Time      | C++          | No             |
+| CBMA     | Max Time      | C++          | Yes            |
+| B-LAHC   | Both          | C++          | Yes            |
 
 - MILP: [technical report](https://mavrovouniotis.github.io/EVRPcompetition2020/)
-- VNS: [original code](https://github.com/wolledav/VNS-EVRP-2020), [modified code](https://github.com/KingQino/VNS-EVRP-2020/tree/broker)
+
+- VNS: [original code](https://github.com/wolledav/VNS-EVRP-2020), [modified code](https://github.com/KingQino/VNS-EVRP-2020)
+
 - GA: [paper](https://www.researchgate.net/profile/Cong-Dao-Tran/publication/360604653_A_greedy_search_based_evolutionary_algorithm_for_electric_vehicle_routing_problem/links/641d203a315dfb4ccea54309/A-greedy-search-based-evolutionary-algorithm-for-electric-vehicle-routing-problem.pdf), [original code](https://github.com/NeiH4207/EVRP), [modified code](https://github.com/KingQino/HMAGS-Hien)
-- HHASA-TS: [paper](https://www.sciencedirect.com/science/article/pii/S0957417424010637), [code](https://github.com/erickre12/HHASARL.git)
+
+- HHASA-TS: [paper](https://www.sciencedirect.com/science/article/pii/S0957417424010637), [original code](https://github.com/erickre12/HHASARL.git), [modified code](https://github.com/KingQino/HHASARL/tree/main)
+
 - BACO: [paper](https://ieeexplore.ieee.org/document/9409782), [original code](https://github.com/Flyki/CEVRP), [modified code](https://github.com/KingQino/CBACO-Yahui/)
+
 - CBACO-I: [paper](https://ieeexplore.ieee.org/document/9684529), [original code](https://github.com/Flyki/CEVRP), [modified code](https://github.com/KingQino/CBACO-Yahui/)
+
 - TAMLS: [paper](https://ieeexplore.ieee.org/document/10382457)
+
+- CBMA: [paper](https://ieeexplore.ieee.org/abstract/document/10611804), [code](https://github.com/KingQino/CEVRP-with-Adaptive-Selection)
+
+
 *The modified code* includes my modifications on the original version, including (1) uniform stopping criteria, and (2) enhanced statistical logging.
 
 
@@ -371,30 +387,6 @@
   - Key events: `stats/[Algorithm]/[Instance]/[Seed]/events.csv`
   - Final solution: `stats/[Algorithm]/[Instance]/[Seed]/solution.[Instance].txt`
   - Lightweight profile: `stats/[Algorithm]/[Instance]/[Seed]/profile.[Instance].txt`
-
-
-
-## References
-
-```bibtex
-@techreport{mavrovouniotis2020techreport,
-title       = {Benchmark set for the IEEE WCCI-2020 competition on evolutionary computation for the electric vehicle routing problem},
-author      = {Mavrovouniotis, M. and Menelaou, C. and Timotheou, S. and Panayiotou, C. and Ellinas, G. and Polycarpou, M.},
-year        = {2020},
-institution = {KIOS CoE, University of Cyprus},
-note        = {Technical Report},
-url         = {https://mavrovouniotis.github.io/EVRPcompetition2020/}
-}
-
-
-@inproceedings{mavrovouniotis2020benchmark,
-title     = {A benchmark test suite for the electric capacitated vehicle routing problem},
-author    = {Mavrovouniotis, Michalis and Menelaou, Charalambos and Timotheou, Stelios and Ellinas, Georgios and Panayiotou, Christos and Polycarpou, Marios},
-booktitle = {Proceedings of the IEEE Congress on Evolutionary Computation (CEC)},
-year      = {2020},
-pages     = {1--8}
-}
-```
 
 
 
