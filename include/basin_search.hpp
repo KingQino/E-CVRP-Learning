@@ -185,6 +185,7 @@ private:
     std::ofstream log_alns_trace;
     std::ofstream log_lahc_trace;
     std::ofstream log_events;
+    std::ofstream log_best_lower_trace;
 
     // Lifecycle and restart management.
     void reset_adaptive_state();
@@ -197,8 +198,6 @@ private:
     void construct_random_seed(Individual* seed_solution) const;
     void prepare_random_seed(Individual* seed_solution) const;
     void run_profiled_greedy_descent(Individual* ind);
-    void log_cycle_candidate_selected();
-    void log_cycle_end();
 
     // Working-solution conversion and ALNS operators.
     static void export_working_solution(const Individual* ind, WorkingSolution& work);
@@ -237,6 +236,9 @@ private:
     void log_event(const char* phase, long phase_iter, const char* event, double upper_cost, double lower_cost, double value1, double value2, const std::string& detail);
     void log_alns_iteration(long removed_count, bool candidate_built, double candidate_upper_before_ls, double candidate_upper_after_ls, bool accepted, bool improved, bool new_best_upper);
     void log_lahc_window(long window_id, long window_size, long window_moves, long window_follower_runs);
+    void log_best_lower_update();
+    void log_cycle_candidate_selected();
+    void log_cycle_end();
 };
 
 #endif // BASIN_SEARCH_HPP

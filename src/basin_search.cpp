@@ -162,6 +162,10 @@ double BasinSearch::run() {
     }
 
     if (enable_logging) {
+        log_best_lower_update();
+    }
+
+    if (enable_logging) {
         close_log_for_evolution();
         save_log_for_solution();
         save_log_for_profile();
@@ -326,6 +330,7 @@ void BasinSearch::update_global_bests(const Individual& ind, const bool follower
 }
 
 void BasinSearch::run_follower_and_update(Individual* ind) {
+    const double prev_global_best_lower = global_best_lower->lower_cost;
     if (enable_logging) {
         const auto t0 = std::chrono::high_resolution_clock::now();
         follower->run(ind);
@@ -335,6 +340,9 @@ void BasinSearch::run_follower_and_update(Individual* ind) {
         follower->run(ind);
     }
     update_global_bests(*ind, true);
+    if (enable_logging && global_best_lower->lower_cost < prev_global_best_lower - EPSILON) {
+        log_best_lower_update();
+    }
 }
 
 void BasinSearch::construct_random_seed(Individual* seed_solution) const {
@@ -1228,6 +1236,16 @@ void BasinSearch::write_csv_cost(std::ostream& os, const double value) {
     }
 }
 
+void BasinSearch::log_best_lower_update() {
+    refresh_duration();
+
+    write_csv_cost(log_best_lower_trace, global_best_lower->lower_cost);
+    log_best_lower_trace << ","
+                         << std::fixed << std::setprecision(2) << instance->get_evals() << ","
+                         << duration.count()
+                         << "\n";
+}
+
 void BasinSearch::log_event(const char* phase,
                             const long phase_iter,
                             const char* event,
@@ -1374,6 +1392,10 @@ void BasinSearch::open_log_for_evolution() {
     const string events_name = "events.csv";
     log_events.open(directory / events_name);
     log_events << "cycle,phase,phase_iter,iter_global,event,upper_cost,lower_cost,value1,value2,detail,evals,time\n";
+
+    const string best_lower_trace_name = "evols." + instance->instance_name_ + ".csv";
+    log_best_lower_trace.open(directory / best_lower_trace_name);
+    log_best_lower_trace << "obj,evals,time\n";
 }
 
 void BasinSearch::close_log_for_evolution() {
@@ -1383,6 +1405,7 @@ void BasinSearch::close_log_for_evolution() {
     log_alns_trace.close();
     log_lahc_trace.close();
     log_events.close();
+    log_best_lower_trace.close();
 }
 
 void BasinSearch::flush_row_into_evol_log() {
