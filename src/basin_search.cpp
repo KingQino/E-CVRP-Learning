@@ -1,5 +1,5 @@
 //
-// Created by Codex on 15/04/2026.
+// Created by Yinghao Qin on 15/04/2026.
 //
 
 #include "basin_search.hpp"
@@ -73,7 +73,6 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     min_destroy_abs = preprocessor->params.basin_min_destroy_abs;
     max_destroy_abs = preprocessor->params.basin_max_destroy_abs;
     geo_destroy_rand_factor = preprocessor->params.basin_geo_destroy_rand_factor;
-    history_destroy_rand_factor = preprocessor->params.basin_history_destroy_rand_factor;
     repair_rand_factor = preprocessor->params.basin_repair_rand_factor;
 
     alns_idle_limit = preprocessor->params.basin_idle_limit;
@@ -81,9 +80,6 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     diversity_similarity_threshold = preprocessor->params.basin_diversity_threshold;
 
     history_noise = std::uniform_real_distribution(preprocessor->params.noise_lb, preprocessor->params.noise_ub);
-
-    best_arc_cost = std::vector<std::vector<double>>(instance->problem_size_,
-        std::vector<double>(instance->problem_size_, std::numeric_limits<double>::max() / 1024.0));
 
     stage_best_upper_cost = std::numeric_limits<double>::max();
     last_destroy_idx = -1;
@@ -109,7 +105,6 @@ BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preproces
     scratch_buffers.rebuilt_demands.reserve(preprocessor->route_cap_);
     scratch_buffers.rebuilt_routes.reserve(preprocessor->route_cap_);
     scratch_buffers.node_marks.reserve(instance->problem_size_);
-    scratch_buffers.history_candidates.reserve(instance->num_customer_);
 
     reset_adaptive_state();
 }
@@ -275,10 +270,6 @@ void BasinSearch::reset_adaptive_state() {
     repair_successes.fill(0L);
     destroy_time_sec.fill(0.0);
     repair_time_sec.fill(0.0);
-
-    for (auto& row : best_arc_cost) {
-        std::fill(row.begin(), row.end(), std::numeric_limits<double>::max() / 1024.0);
-    }
 
     promising_candidates.clear();
     stage_best_upper_cost = std::numeric_limits<double>::max();
@@ -556,39 +547,6 @@ void BasinSearch::destroy_geo(WorkingSolution& work) {
     remove_customers_from_routes(work, selected);
 }
 
-void BasinSearch::destroy_history(WorkingSolution& work) {
-    auto& candidates = scratch_buffers.history_candidates;
-    auto& selected = scratch_buffers.selected_customers;
-    candidates.clear();
-    selected.clear();
-
-    for (const auto& route : work.routes) {
-        for (int pos = 1; pos < static_cast<int>(route.size()) - 1; ++pos) {
-            const int prev = route[pos - 1];
-            const int node = route[pos];
-            const int next = route[pos + 1];
-            const double score = 0.5 * (best_arc_cost[prev][node] + best_arc_cost[node][next]);
-            candidates.push_back({node, score});
-        }
-    }
-
-    // Scores stay fixed during one destroy call, so a single initial sort is enough.
-    std::sort(candidates.begin(), candidates.end(),
-        [](const HistoryDestroyCandidate& lhs, const HistoryDestroyCandidate& rhs) { return lhs.score > rhs.score; });
-
-    const int n_remove = std::min(calc_destroy_count(), static_cast<int>(candidates.size()));
-    selected.reserve(n_remove);
-
-    while (static_cast<int>(selected.size()) < n_remove && !candidates.empty()) {
-        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), history_destroy_rand_factor) *
-            static_cast<double>(candidates.size() - 1));
-        selected.push_back(candidates[offset].customer);
-        candidates.erase(candidates.begin() + offset);
-    }
-
-    remove_customers_from_routes(work, selected);
-}
-
 void BasinSearch::apply_destroy(WorkingSolution& work, const DestroyMethod method) {
     switch (method) {
         case DestroyMethod::Random:
@@ -596,9 +554,6 @@ void BasinSearch::apply_destroy(WorkingSolution& work, const DestroyMethod metho
             break;
         case DestroyMethod::Geo:
             destroy_geo(work);
-            break;
-        case DestroyMethod::History:
-            destroy_history(work);
             break;
     }
 }
@@ -794,17 +749,6 @@ bool BasinSearch::should_accept(const double candidate_upper) const {
 
 // Basin archive and similarity bookkeeping.
 
-void BasinSearch::update_arc_history(const Individual& ind) {
-    for (int route_idx = 0; route_idx < ind.num_routes; ++route_idx) {
-        const int length = ind.num_nodes_per_route[route_idx];
-        for (int pos = 0; pos < length - 1; ++pos) {
-            const int from = ind.routes[route_idx][pos];
-            const int to = ind.routes[route_idx][pos + 1];
-            best_arc_cost[from][to] = std::min(best_arc_cost[from][to], ind.upper_cost);
-        }
-    }
-}
-
 bool BasinSearch::solution_is_better(const Individual& lhs, const bool lhs_checked,
                                      const Individual& rhs, const bool rhs_checked) {
     if (lhs.upper_cost < rhs.upper_cost - EPSILON) return true;
@@ -974,8 +918,6 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
     alns_iter = 0L;
     alns_idle_iter = 0L;
 
-    update_arc_history(*current);
-
     WorkingSolution work;
 
     while (within_global_budget() && alns_idle_iter < alns_idle_limit) {
@@ -1043,7 +985,6 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
             if (accepted) {
                 improved = candidate_upper < current->upper_cost - EPSILON;
                 *current = *alns_candidate;
-                update_arc_history(*current);
 
                 if (candidate_upper < stage_best_upper_cost - EPSILON) {
                     stage_best_upper_cost = candidate_upper;

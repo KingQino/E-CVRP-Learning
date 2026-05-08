@@ -10,7 +10,7 @@
 
 using namespace std;
 
-enum class Algorithm { CBMA, LAHC, SHSCS, BASINSEARCH, TWOSTAGEALNS };
+enum class Algorithm { LAHC, SHSCS, BASINSEARCH, TWOSTAGEALNS };
 
 struct Parameters {
     // Running parameters
@@ -44,7 +44,6 @@ struct Parameters {
     int basin_min_destroy_abs;          // BasinSearch: minimum absolute destroy size
     int basin_max_destroy_abs;          // BasinSearch: maximum absolute destroy size
     double basin_geo_destroy_rand_factor;     // BasinSearch: geo destroy bias
-    double basin_history_destroy_rand_factor; // BasinSearch: history destroy bias
     double basin_repair_rand_factor;    // BasinSearch: randomized regret repair factor
     int basin_idle_limit;               // BasinSearch: exploration idle limit per cycle
     int basin_num_candidates;           // BasinSearch: number of promising basin candidates returned per cycle
@@ -79,7 +78,6 @@ struct Parameters {
         basin_min_destroy_abs = 10;
         basin_max_destroy_abs = 180;
         basin_geo_destroy_rand_factor = 5.0;
-        basin_history_destroy_rand_factor = 5.0;
         basin_repair_rand_factor = 1.5;
         basin_idle_limit = 50;
         basin_num_candidates = 5;

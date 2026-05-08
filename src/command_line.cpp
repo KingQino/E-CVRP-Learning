@@ -72,7 +72,6 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.basin_min_destroy_abs = get_int("basin_min_destroy_abs", params.basin_min_destroy_abs);
         params.basin_max_destroy_abs = get_int("basin_max_destroy_abs", params.basin_max_destroy_abs);
         params.basin_geo_destroy_rand_factor = get_double("basin_geo_bias", params.basin_geo_destroy_rand_factor);
-        params.basin_history_destroy_rand_factor = get_double("basin_hist_bias", params.basin_history_destroy_rand_factor);
         params.basin_repair_rand_factor = get_double("basin_repair_bias", params.basin_repair_rand_factor);
         params.basin_idle_limit = get_int("basin_idle", params.basin_idle_limit);
         params.basin_num_candidates = get_int("basin_candidates", params.basin_num_candidates);
@@ -93,7 +92,7 @@ void CommandLine::display_help() {
     std::cout << "--------------------------------------------------- Parameters Instruction  ---------------------------------------------------" << std::endl;
     std::cout << "Usage: ./Run [options]\n"
               << "Options:\n"
-              << "  -alg [enum]                  : Algorithm name (e.g., Cbma, Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
+              << "  -alg [enum]                  : Algorithm name (e.g., Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
               << "  -ins [filename]              : Problem instance filename\n"
               << "  -log [0|1]                   : Enable logging (default: 0)\n"
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
@@ -115,9 +114,8 @@ void CommandLine::display_help() {
               << "  -basin_min_destroy_ratio [double] : BasinSearch minimum relative destroy size (default: 0.10)\n"
               << "  -basin_max_destroy_ratio [double] : BasinSearch maximum relative destroy size (default: 0.40)\n"
               << "  -basin_min_destroy_abs [int] : BasinSearch minimum absolute destroy size (default: 10)\n"
-              << "  -basin_max_destroy_abs [int] : BasinSearch maximum absolute destroy size (default: 50)\n"
+              << "  -basin_max_destroy_abs [int] : BasinSearch maximum absolute destroy size (default: 180)\n"
               << "  -basin_geo_bias [double]     : BasinSearch geo destroy bias (default: 5.0)\n"
-              << "  -basin_hist_bias [double]    : BasinSearch history destroy bias (default: 5.0)\n"
               << "  -basin_repair_bias [double]  : BasinSearch randomized regret factor (default: 1.5)\n"
               << "  -basin_idle [int]            : BasinSearch exploration idle limit per cycle (default: 50)\n"
               << "  -basin_candidates [int]      : BasinSearch promising basin candidates returned per cycle (default: 5)\n"
@@ -177,7 +175,6 @@ std::string CommandLine::to_lowercase(const std::string &str) {
 Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
     const std::string lower_algo = to_lowercase(algo_str);
 
-    if (lower_algo == "cbma") return Algorithm::CBMA;
     if (lower_algo == "lahc") return Algorithm::LAHC;
     if (lower_algo == "shscs") return Algorithm::SHSCS;
     if (lower_algo == "basinsearch" || lower_algo == "basin_search") return Algorithm::BASINSEARCH;

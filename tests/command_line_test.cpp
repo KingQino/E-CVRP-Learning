@@ -83,3 +83,65 @@ TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
 
     EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
 }
+
+TEST(CommandLineTest, WarnsThatBasinHistoryBiasIsIgnored) {
+    fs::path fake_executable = fs::current_path() / "Tests";
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::current_path() / "Run";
+    }
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
+    }
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "BasinSearch",
+        "-basin_hist_bias", "5.0",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+
+    ::testing::internal::CaptureStdout();
+    ::testing::internal::CaptureStderr();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+    const std::string err = ::testing::internal::GetCapturedStderr();
+
+    EXPECT_NE(err.find("-basin_hist_bias is ignored"), std::string::npos);
+}
+
+TEST(CommandLineTest, LegacyCbmaAliasFallsBackToLahcWithWarning) {
+    fs::path fake_executable = fs::current_path() / "Tests";
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::current_path() / "Run";
+    }
+    if (!fs::exists(fake_executable)) {
+        fake_executable = fs::path(__FILE__).parent_path().parent_path() / "build-debug" / "Tests";
+    }
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "cbma",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+
+    ::testing::internal::CaptureStdout();
+    ::testing::internal::CaptureStderr();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+    const std::string err = ::testing::internal::GetCapturedStderr();
+
+    EXPECT_EQ(params.algorithm, Algorithm::LAHC);
+    EXPECT_NE(err.find("Unknown algorithm 'cbma'"), std::string::npos);
+}

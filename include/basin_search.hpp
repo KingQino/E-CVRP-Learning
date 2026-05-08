@@ -1,5 +1,5 @@
 //
-// Created by Codex on 15/04/2026.
+// Created by Yinghao Qin on 15/04/2026.
 //
 
 #ifndef BASIN_SEARCH_HPP
@@ -66,17 +66,12 @@ public:
 
 private:
     // Reusable scratch buffers for hot ALNS operator paths.
-    struct HistoryDestroyCandidate {
-        int customer;
-        double score;
-    };
     struct ScratchBuffers {
         vector<int> customer_pool;
         vector<int> selected_customers;
         vector<int> rebuilt_demands;
         vector<vector<int>> rebuilt_routes;
         vector<char> node_marks;
-        vector<HistoryDestroyCandidate> history_candidates;
     };
 
 
@@ -117,18 +112,17 @@ private:
     };
 
     // Search operator catalogs and archive sizing.
-    enum class DestroyMethod : int { Random = 0, Geo = 1, History = 2 };
+    enum class DestroyMethod : int { Random = 0, Geo = 1 };
     enum class RepairMethod : int { Regret2 = 0, Regret2Randomized = 1 };
 
-    static constexpr int kNumDestroyMethods = 3;
+    static constexpr int kNumDestroyMethods = 2;
     static constexpr int kNumRepairMethods = 2;
     static constexpr double kPoolDuplicateSimilarityThreshold = 0.90;
     static constexpr int kExploredBasinArchiveSize = 5;
 
     static inline constexpr std::array<const char*, kNumDestroyMethods> kDestroyLabels = {
         "random_destroy",
-        "geo_destroy",
-        "history_destroy"
+        "geo_destroy"
     };
     static inline constexpr std::array<const char*, kNumRepairMethods> kRepairLabels = {
         "regret2",
@@ -146,7 +140,6 @@ private:
     int min_destroy_abs;             // Lower destroy-size bound in absolute customer count.
     int max_destroy_abs;             // Upper destroy-size bound in absolute customer count.
     double geo_destroy_rand_factor;  // Bias controlling how strongly geo destroy prefers close neighbors.
-    double history_destroy_rand_factor; // Bias controlling how strongly history destroy prefers high-score nodes.
     double repair_rand_factor;       // Randomization strength used by the randomized regret-2 repair.
 
     int alns_idle_limit;         // ALNS idle iterations allowed before switching to LAHC.
@@ -155,16 +148,15 @@ private:
 
     // Adaptive search state.
     std::uniform_real_distribution<> history_noise;
-    std::array<double, kNumDestroyMethods> destroy_weights;
-    std::array<double, kNumRepairMethods> repair_weights;
-    std::array<long, kNumDestroyMethods> destroy_calls;
-    std::array<long, kNumRepairMethods> repair_calls;
-    std::array<long, kNumDestroyMethods> destroy_successes;
-    std::array<long, kNumRepairMethods> repair_successes;
-    std::array<double, kNumDestroyMethods> destroy_time_sec;
-    std::array<double, kNumRepairMethods> repair_time_sec;
+    std::array<double, kNumDestroyMethods> destroy_weights{};
+    std::array<double, kNumRepairMethods> repair_weights{};
+    std::array<long, kNumDestroyMethods> destroy_calls{};
+    std::array<long, kNumRepairMethods> repair_calls{};
+    std::array<long, kNumDestroyMethods> destroy_successes{};
+    std::array<long, kNumRepairMethods> repair_successes{};
+    std::array<double, kNumDestroyMethods> destroy_time_sec{};
+    std::array<double, kNumRepairMethods> repair_time_sec{};
 
-    std::vector<std::vector<double>> best_arc_cost; // Best upper cost seen for each directed arc.
     std::vector<BasinCandidate> promising_candidates;   // ALNS basins waiting for LAHC intensification.
     std::vector<ExploredBasinRep> explored_basin_archive; // Recently explored basins kept for diversity checks.
     ScratchBuffers scratch_buffers;
@@ -215,7 +207,6 @@ private:
     void remove_customers_from_routes(WorkingSolution& work, const vector<int>& selected_customers);
     void destroy_random(WorkingSolution& work);
     void destroy_geo(WorkingSolution& work);
-    void destroy_history(WorkingSolution& work);
     void apply_destroy(WorkingSolution& work, DestroyMethod method);
     [[nodiscard]] bool find_best_insertion(const vector<int>& route, int customer, int& best_pos, double& best_delta) const;
     [[nodiscard]] double route_cost_for_new_customer(int customer) const;
@@ -226,7 +217,6 @@ private:
     [[nodiscard]] double calc_score(bool accepted, bool improved, bool new_best_upper) const;
     [[nodiscard]] double acceptance_deviation() const;
     [[nodiscard]] bool should_accept(double candidate_upper) const;
-    void update_arc_history(const Individual& ind);
 
     // Basin archive and similarity bookkeeping.
     static bool solution_is_better(const Individual& lhs, bool lhs_checked, const Individual& rhs, bool rhs_checked);

@@ -71,9 +71,8 @@
      -basin_min_destroy_ratio [double] : BasinSearch minimum relative destroy size (default: 0.10)
      -basin_max_destroy_ratio [double] : BasinSearch maximum relative destroy size (default: 0.40)
      -basin_min_destroy_abs [int] : BasinSearch minimum absolute destroy size (default: 10)
-     -basin_max_destroy_abs [int] : BasinSearch maximum absolute destroy size (default: 50)
+     -basin_max_destroy_abs [int] : BasinSearch maximum absolute destroy size (default: 180)
      -basin_geo_bias [double] : BasinSearch geo destroy bias (default: 5.0)
-     -basin_hist_bias [double] : BasinSearch history destroy bias (default: 5.0)
      -basin_repair_bias [double] : BasinSearch randomized regret factor (default: 1.5)
      -basin_idle [int]      : BasinSearch exploration idle limit per cycle (default: 50)
      -basin_candidates [int]: BasinSearch promising basin candidates returned per cycle (default: 5)
@@ -187,7 +186,6 @@
 | BACO     | Max Time      | C++           | Yes            |
 | CBACO-I  | Max Time      | C++           | Yes            |
 | TAMLS    | Max Time      | C++           | No             |
-| CBMA     | Max Time      | C++           | Yes            |
 | B-LAHC   | Both          | C++           | Yes            |
 
 - MILP: [technical report](https://mavrovouniotis.github.io/EVRPcompetition2020/)
@@ -197,8 +195,6 @@
 - BACO: [paper](https://ieeexplore.ieee.org/document/9409782), [original code](https://github.com/Flyki/CEVRP), [modified code](https://github.com/KingQino/CBACO-Yahui/)
 - CBACO-I: [paper](https://ieeexplore.ieee.org/document/9684529), [original code](https://github.com/Flyki/CEVRP), [modified code](https://github.com/KingQino/CBACO-Yahui/)
 - TAMLS: [paper](https://ieeexplore.ieee.org/document/10382457)
-- CBMA: [paper](https://ieeexplore.ieee.org/abstract/document/10611804), [code](https://github.com/KingQino/CEVRP-with-Adaptive-Selection)
-
 *The modified code* includes my modifications on the original version, including (1) uniform stopping criteria, and (2) enhanced statistical logging.
 
 
