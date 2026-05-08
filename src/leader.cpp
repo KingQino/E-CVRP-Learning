@@ -4,6 +4,7 @@
 
 #include "leader.hpp"
 
+using namespace std;
 
 Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     : instance(instance),
@@ -26,6 +27,8 @@ Leader::Leader(std::mt19937& engine, Case *instance, Preprocessor *preprocessor)
     const size_t expected_pairs = cap_routes * (cap_routes - 1) / 2;
 
     route_pairs.reserve(expected_pairs);
+    vec_route_order.reserve(route_cap);
+    vec_route_pairs.reserve(expected_pairs);
 }
 
 Leader::~Leader() noexcept {
@@ -81,6 +84,48 @@ void Leader::greedy_descent(Individual *ind) {
         }
 
         ++loop_count;
+    }
+
+    export_individual(ind);
+}
+
+void Leader::sweep_descent(Individual *ind) {
+    load_individual(ind);
+
+    perform_intra_move_sweep(&Leader::move7_intra_impro_sweep);
+    perform_inter_move_sweep(&Leader::move8_inter_impro_sweep);
+    perform_intra_move_sweep(&Leader::move7_intra_impro_sweep);
+
+    export_individual(ind);
+}
+
+void Leader::light_descent(Individual *ind) {
+    load_individual(ind);
+
+    // ===== 1. move budget =====
+    const int n = instance->num_customer_;  // 或 problem_size_
+    const int move_budget = std::clamp(static_cast<int>(2 * std::sqrt(n)), 5, 100);
+    const int attempt_budget = move_budget * 5;
+
+    int intra_moves = 0;
+    int inter_moves = 0;
+    int attempts = 0;
+
+    // ===== 4. 主循环 =====
+    while (intra_moves + inter_moves < move_budget && attempts < attempt_budget) {
+        ++attempts;
+
+        bool improved = false;
+
+        if (light_inter_choice_dist(random_engine)) {
+            const int id = light_inter_move_dist(random_engine);
+            improved = perform_inter_move_once(inter_greedy_moves[id]);
+            if (improved) inter_moves++;
+        } else {
+            const int id = light_intra_move_dist(random_engine);
+            improved = perform_intra_move_once(intra_greedy_moves[id]);
+            if (improved) intra_moves++;
+        }
     }
 
     export_individual(ind);
@@ -953,6 +998,259 @@ bool Leader::move9_inter_impro(int *route1, int *route2, int &length1, int &leng
     end_loops:;
 
     return has_moved;
+}
+
+bool Leader::perform_intra_move_sweep(IntraGreedyMemFn fn) {
+    if (num_routes < 1) return false;
+
+    bool is_successful = false;
+
+    for (int i = 0; i < num_routes; ++i) {
+        const bool is_improved = (this->*fn)(routes[i], num_nodes_per_route[i], AcceptRule::Greedy);
+        is_successful = is_improved || is_successful;
+    }
+
+    return is_successful;
+}
+
+bool Leader::perform_inter_move_sweep(InterGreedyMemFn fn) {
+    if (num_routes <= 1) return false;
+
+    bool is_successful = false;
+
+    // 1. 一次性生成所有路线对（推荐用 vector 而不是 set，顺序更可控）
+    vec_route_pairs.clear();
+
+    for (int i = 0; i < num_routes - 1; ++i) {
+        for (int j = i + 1; j < num_routes; ++j) {
+            vec_route_pairs.emplace_back(i, j);
+        }
+    }
+
+    // 可选：随机打乱顺序（效果通常更好，推荐加上）
+    std::shuffle(vec_route_pairs.begin(), vec_route_pairs.end(), random_engine);
+
+    // 2. 只遍历一次所有路线对
+    for (auto& p : vec_route_pairs) {
+        int r1 = p.first;
+        int r2 = p.second;
+
+        if (r1 >= num_routes || r2 >= num_routes) continue;
+        if (demand_sum_per_route[r1] == 0 || demand_sum_per_route[r2] == 0) continue;
+        if (num_nodes_per_route[r1] < 3 || num_nodes_per_route[r2] < 3) continue;
+
+        // Sweep Greedy Move
+        bool improved = (this->*fn)(routes[r1], routes[r2],
+                                    num_nodes_per_route[r1], num_nodes_per_route[r2],
+                                    demand_sum_per_route[r1], demand_sum_per_route[r2],
+                                    AcceptRule::Greedy);
+
+        if (improved) {
+            is_successful = true;
+
+            // clean up
+            std::fill(routes[r1] + num_nodes_per_route[r1], routes[r1] + node_cap, 0);
+            std::fill(routes[r2] + num_nodes_per_route[r2], routes[r2] + node_cap, 0);
+        }
+    }
+
+    int write_idx = 0;
+    for (int read_idx = 0; read_idx < num_routes; ++read_idx) {
+        if (demand_sum_per_route[read_idx] == 0) continue;
+
+        if (write_idx != read_idx) {
+            std::swap(routes[write_idx], routes[read_idx]);
+            std::swap(num_nodes_per_route[write_idx], num_nodes_per_route[read_idx]);
+            std::swap(demand_sum_per_route[write_idx], demand_sum_per_route[read_idx]);
+        }
+        ++write_idx;
+    }
+
+    for (int route_idx = write_idx; route_idx < route_cap; ++route_idx) {
+        memset(routes[route_idx], 0, sizeof(int) * node_cap);
+        num_nodes_per_route[route_idx] = 0;
+        demand_sum_per_route[route_idx] = 0;
+    }
+    num_routes = write_idx;
+
+    return is_successful;
+}
+
+bool Leader::move7_intra_impro_sweep(int *route, int length, AcceptRule rule) {
+    if (length < 5) return false;
+
+    bool has_moved = false;
+
+restart_route:
+    for (int i = 1; i < length - 2; ++i) {
+        for (int j = i + 1; j < length - 1; ++j) {
+            // Calculate the cost difference between the old route and the new route obtained by swapping arcs
+            const double original_cost = instance->get_distance(route[i - 1], route[i]) +
+                                         instance->get_distance(route[j], route[j + 1]);
+            const double modified_cost = instance->get_distance(route[i - 1], route[j]) +
+                                         instance->get_distance(route[i], route[j + 1]);
+
+            const double change = modified_cost - original_cost; // negative represents the cost reduction
+            if (accept(rule, change)) {
+                // Rebuild the current route immediately after accepting a move
+                // so the remaining scan sees the updated local order.
+                reverse(route + i, route + j + 1);
+                upper_cost += change;
+
+                has_moved = true;
+                goto restart_route;
+            }
+        }
+    }
+
+    return has_moved;
+}
+
+bool Leader::move8_inter_impro_sweep(int *r1, int *r2, int &len1, int &len2, int &load1, int &load2,
+    AcceptRule rule) {
+    if (len1 < 3 || len2 < 3) return false;
+
+    bool has_moved = false;
+
+restart_pair:
+    if (len1 < 3 || len2 < 3) return has_moved;
+
+    int partial_dem_r1 = 0; // the partial demand of route r1, i.e., the head partial route
+    for (int n1 = 0; n1 < len1 - 1; ++n1) {
+        partial_dem_r1 += instance->get_customer_demand_(r1[n1]);
+
+        int partial_dem_r2 = 0;
+        for (int n2 = 0; n2 < len2 - 1; ++n2) {
+            if ((n1 == len1 - 2 && n2 == 0) || (n1 == 0 && n2 == len2 - 2)) continue; // the same as the current situation, just skip it.
+            partial_dem_r2 += instance->get_customer_demand_(r2[n2]);
+
+            if (partial_dem_r1 + partial_dem_r2 > instance->max_vehicle_capa_ ||
+                load1 - partial_dem_r1 + load2 - partial_dem_r2 > instance->max_vehicle_capa_) continue;
+
+            const double original_cost = instance->get_distance(r1[n1], r1[n1 + 1]) +
+                                         instance->get_distance(r2[n2], r2[n2 + 1]);
+            const double modified_cost = instance->get_distance(r1[n1], r2[n2]) +
+                                         instance->get_distance(r1[n1 + 1], r2[n2 + 1]);
+
+            const double change = modified_cost - original_cost;
+            if (accept(rule, change)) {
+                // Rebuild the current route pair immediately after accepting a move
+                // so the remaining scan sees a consistent local state.
+                const int old_len1 = len1;
+                const int old_len2 = len2;
+                const int old_load1 = load1;
+                const int old_load2 = load2;
+
+                memcpy(temp_r1, r1, sizeof(int) * node_cap);
+
+                int new_len1 = n1 + 1;
+                for (int i = n2; i >= 0; --i) {
+                    r1[new_len1++] = r2[i];
+                }
+
+                int new_len2 = 0;
+                for (int i = old_len1 - 1; i >= n1 + 1; --i) {
+                    temp_r2[new_len2++] = temp_r1[i];
+                }
+                for (int i = n2 + 1; i < old_len2; ++i) {
+                    temp_r2[new_len2++] = r2[i];
+                }
+                memcpy(r2, temp_r2, sizeof(int) * node_cap);
+
+                len1 = new_len1;
+                len2 = new_len2;
+                load1 = partial_dem_r1 + partial_dem_r2;
+                load2 = old_load1 - partial_dem_r1 + old_load2 - partial_dem_r2;
+                upper_cost += change;
+
+                has_moved = true;
+                goto restart_pair;
+            }
+        }
+    }
+
+    return has_moved;
+}
+
+bool Leader::perform_intra_move_once(const IntraGreedyMemFn fn) {
+    if (num_routes < 1) return false;
+
+    bool is_successful = false;
+
+    // Reuse the scratch buffer to avoid allocating a fresh route-order vector
+    // on every light-descent attempt.
+    vec_route_order.resize(num_routes);
+    std::iota(vec_route_order.begin(), vec_route_order.end(), 0);
+    std::shuffle(vec_route_order.begin(), vec_route_order.end(), random_engine);
+
+    for (const int r : vec_route_order) {
+        if ((this->*fn)(routes[r], num_nodes_per_route[r], AcceptRule::Greedy)) {
+            is_successful = true;
+            break;  // ⭐ 一次就停（关键！）
+        }
+    }
+
+    return is_successful;
+}
+
+bool Leader::perform_inter_move_once(const InterGreedyMemFn fn) {
+    if (num_routes <= 1) return false;
+
+    bool is_successful = false;
+
+    auto remove_if_empty = [&](const int route) {
+        if (demand_sum_per_route[route] == 0 && num_routes > 0) {
+            const int last = num_routes - 1;
+            std::swap(routes[route], routes[last]);
+            std::swap(demand_sum_per_route[route], demand_sum_per_route[last]);
+            std::swap(num_nodes_per_route[route], num_nodes_per_route[last]);
+            memset(routes[last], 0, sizeof(int) * node_cap);
+            num_nodes_per_route[last] = 0;
+            num_routes--;
+        }
+    };
+
+    // 1. 一次性生成所有路线对（推荐用 vector 而不是 set，顺序更可控）
+    vec_route_pairs.clear();
+
+    for (int i = 0; i < num_routes - 1; ++i) {
+        for (int j = i + 1; j < num_routes; ++j) {
+            vec_route_pairs.emplace_back(i, j);
+        }
+    }
+
+    // 可选：随机打乱顺序（效果通常更好，推荐加上）
+    std::shuffle(vec_route_pairs.begin(), vec_route_pairs.end(), random_engine);
+
+    // 2. 只遍历一次所有路线对
+    for (auto&[r1, r2] : vec_route_pairs) {
+
+        if (r1 >= num_routes || r2 >= num_routes) continue;
+        if (demand_sum_per_route[r1] == 0 || demand_sum_per_route[r2] == 0) continue;
+        if (num_nodes_per_route[r1] < 3 || num_nodes_per_route[r2] < 3) continue;
+
+        if ((this->*fn)(routes[r1], routes[r2],
+                        num_nodes_per_route[r1], num_nodes_per_route[r2],
+                        demand_sum_per_route[r1], demand_sum_per_route[r2],
+                        AcceptRule::Greedy)) {
+            is_successful = true;
+            std::fill(routes[r1] + num_nodes_per_route[r1], routes[r1] + node_cap, 0);
+            std::fill(routes[r2] + num_nodes_per_route[r2], routes[r2] + node_cap, 0);
+
+            if (demand_sum_per_route[r1] == 0 || demand_sum_per_route[r2] == 0) {
+                const int empty_r = demand_sum_per_route[r1] == 0 ? r1 : r2;
+                remove_if_empty(empty_r);
+
+                // Clear unused routes beyond num_routes
+                std::fill(num_nodes_per_route + num_routes, num_nodes_per_route + route_cap, 0);
+                std::fill(demand_sum_per_route + num_routes, demand_sum_per_route + route_cap, 0);
+            }
+
+            break; // ⭐ 一次就停（关键！）
+        }
+    }
+
+    return is_successful;
 }
 
 std::ostream& operator<<(std::ostream& os, const Leader& leader) {

@@ -12,6 +12,22 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+
+std::string normalize_key(std::string key) {
+    while (!key.empty() && key.front() == '-') {
+        key.erase(0, 1);
+    }
+    return key;
+}
+
+bool is_help_flag(const std::string& raw_key) {
+    const std::string key = normalize_key(raw_key);
+    return key == "h" || key == "help";
+}
+
+} // namespace
+
 CommandLine::CommandLine(const int argc, char* argv[]) {
     try {
         const fs::path exec_path = fs::canonical(argv[0]);  // get the absolute path of the executable
@@ -23,24 +39,21 @@ CommandLine::CommandLine(const int argc, char* argv[]) {
         std::exit(1);
     }
 
-    for (int i = 1; i < argc; i += 2) {
-        if (i + 1 < argc) { // Ensure there's a value after the key
-            std::string key = argv[i];
-            const std::string value = argv[i + 1];
-
-            // Remove leading '-' or '--' if present
-            if (key[0] == '-') key.erase(0, 1);
-            if (key[0] == '-') key.erase(0, 1);
-
-            arguments[key] = value;
-        } else {
-            std::cerr << "Warning: Missing value for argument '" << argv[i] << "'" << std::endl;
+    for (int i = 1; i < argc;) {
+        const std::string raw_key = argv[i];
+        if (is_help_flag(raw_key)) {
+            display_help();
+            std::exit(0);
         }
-    }
 
-    if (arguments.count("help") || arguments.count("h")) {
-        display_help();
-        std::exit(0);
+        if (i + 1 >= argc) {
+            std::cerr << "Warning: Missing value for argument '" << argv[i] << "'" << std::endl;
+            ++i;
+            continue;
+        }
+
+        arguments[normalize_key(raw_key)] = argv[i + 1];
+        i += 2;
     }
 }
 
@@ -62,6 +75,21 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.noise_lb = get_double("noise_lb", params.noise_lb);
         params.noise_ub = get_double("noise_ub", params.noise_ub);
         params.max_chain_length = get_int("max_chain_len", params.max_chain_length);
+        params.basin_start_deviation = get_double("basin_start_dev", params.basin_start_deviation);
+        params.basin_decay = get_double("basin_decay", params.basin_decay);
+        params.basin_score_accepted = get_double("basin_score_acc", params.basin_score_accepted);
+        params.basin_score_improved = get_double("basin_score_imp", params.basin_score_improved);
+        params.basin_score_global_best = get_double("basin_score_best", params.basin_score_global_best);
+        params.basin_min_destroy_ratio = get_double("basin_min_destroy_ratio", params.basin_min_destroy_ratio);
+        params.basin_max_destroy_ratio = get_double("basin_max_destroy_ratio", params.basin_max_destroy_ratio);
+        params.basin_min_destroy_abs = get_int("basin_min_destroy_abs", params.basin_min_destroy_abs);
+        params.basin_max_destroy_abs = get_int("basin_max_destroy_abs", params.basin_max_destroy_abs);
+        params.basin_geo_destroy_rand_factor = get_double("basin_geo_bias", params.basin_geo_destroy_rand_factor);
+        params.basin_repair_rand_factor = get_double("basin_repair_bias", params.basin_repair_rand_factor);
+        params.basin_idle_limit = get_int("basin_idle", params.basin_idle_limit);
+        params.basin_num_candidates = get_int("basin_candidates", params.basin_num_candidates);
+        params.basin_guided_restart_probability = get_double("basin_guided_prob", params.basin_guided_restart_probability);
+        params.basin_diversity_threshold = get_double("basin_diversity", params.basin_diversity_threshold);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -77,7 +105,7 @@ void CommandLine::display_help() {
     std::cout << "--------------------------------------------------- Parameters Instruction  ---------------------------------------------------" << std::endl;
     std::cout << "Usage: ./Run [options]\n"
               << "Options:\n"
-              << "  -alg [enum]                  : Algorithm name (e.g., Cbma, Lahc, Shscs)\n"
+              << "  -alg [enum]                  : Algorithm name (e.g., Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
               << "  -ins [filename]              : Problem instance filename\n"
               << "  -log [0|1]                   : Enable logging (default: 0)\n"
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
@@ -90,7 +118,22 @@ void CommandLine::display_help() {
               << "  -low_margin [double]         : LAHC/SHSCS upper-cost margin to trigger follower optimisation, >= 1.0 (default: 1.05)\n"
               << "  -noise_lb [double]           : LAHC history-noise lower bound (ignored by SHSCS) (default: 0.95)\n"
               << "  -noise_ub [double]           : LAHC history-noise upper bound (ignored by SHSCS) (default: 1.05)\n"
-              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n";
+              << "  -max_chain_len [int]         : SHSCS maximum Luby chain length (LeaderSequential) (default: 1024)\n"
+              << "  -basin_start_dev [double]    : BasinSearch initial record-deviation gap (default: 0.0167)\n"
+              << "  -basin_decay [double]        : BasinSearch adaptive-weight decay (default: 0.99)\n"
+              << "  -basin_score_acc [double]    : BasinSearch score for accepted solutions (default: 2.0)\n"
+              << "  -basin_score_imp [double]    : BasinSearch score for improving solutions (default: 4.0)\n"
+              << "  -basin_score_best [double]   : BasinSearch score for new best upper solutions (default: 10.0)\n"
+              << "  -basin_min_destroy_ratio [double] : BasinSearch minimum relative destroy size (default: 0.10)\n"
+              << "  -basin_max_destroy_ratio [double] : BasinSearch maximum relative destroy size (default: 0.40)\n"
+              << "  -basin_min_destroy_abs [int] : BasinSearch minimum absolute destroy size (default: 10)\n"
+              << "  -basin_max_destroy_abs [int] : BasinSearch maximum absolute destroy size (default: 180)\n"
+              << "  -basin_geo_bias [double]     : BasinSearch geo destroy bias (default: 5.0)\n"
+              << "  -basin_repair_bias [double]  : BasinSearch randomized regret factor (default: 1.5)\n"
+              << "  -basin_idle [int]            : BasinSearch exploration idle limit per cycle (default: 50)\n"
+              << "  -basin_candidates [int]      : BasinSearch promising basin candidates returned per cycle (default: 5)\n"
+              << "  -basin_guided_prob [double]  : BasinSearch deprecated compatibility flag; guided restart is ignored (default: 0.00)\n"
+              << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
@@ -145,10 +188,11 @@ std::string CommandLine::to_lowercase(const std::string &str) {
 Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
     const std::string lower_algo = to_lowercase(algo_str);
 
-    if (lower_algo == "cbma") return Algorithm::CBMA;
     if (lower_algo == "lahc") return Algorithm::LAHC;
     if (lower_algo == "shscs") return Algorithm::SHSCS;
+    if (lower_algo == "basinsearch" || lower_algo == "basin_search") return Algorithm::BASINSEARCH;
+    if (lower_algo == "twostagealns" || lower_algo == "two_stage_alns") return Algorithm::TWOSTAGEALNS;
 
-    std::cerr << "Warning: Unknown algorithm '" << algo_str << "', defaulting to Lahc.\n";
-    return Algorithm::LAHC; // Default to Lahc if input is invalid
+    throw std::invalid_argument(
+        "Unknown algorithm '" + algo_str + "'. Supported algorithms: Lahc, Shscs, BasinSearch, TwoStageAlns.");
 }

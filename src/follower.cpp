@@ -7,6 +7,8 @@
 #include <stack>
 #include <cassert>
 
+using namespace std;
+
 Follower::Follower(Case* instance, Preprocessor* preprocessor) {
     this->instance = instance;
     this->preprocessor = preprocessor;

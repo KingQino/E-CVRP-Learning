@@ -13,8 +13,6 @@
 #include "heuristic_interface.hpp"
 #include "stats_interface.hpp"
 
-using namespace std;
-
 class Lahc final : public HeuristicInterface, public StatsInterface {
 public:
     bool enable_logging;                        // Whether to enable logging
@@ -27,7 +25,7 @@ public:
     double num_successful_moves_per_history;    // the number of algorithm moves per history length iteration
     double ratio_successful_moves;              // the ratio of successful moves per history length iteration
     double low_opt_trigger_margin;              // Parameter：The margin to trigger the lower-level optimisation, >= 1.0
-    vector<double> history_list;                // Lahc history list L, it holds the objetive values
+    std::vector<double> history_list;           // Lahc history list L, it holds the objetive values
     Indicators history_list_metrics;            // The statistical info of the history list
     Individual* current;                        // Current solution s
     double global_best_upper_cost;                     // The best upper-level cost found so far

@@ -4,6 +4,8 @@
 
 #include "lahc.hpp"
 
+using namespace std;
+
 Lahc::Lahc(const int seed, Case* instance, Preprocessor* preprocessor)
 : HeuristicInterface("LAHC", seed, instance, preprocessor) {
     enable_logging = preprocessor->params.enable_logging;

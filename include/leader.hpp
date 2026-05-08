@@ -32,6 +32,10 @@ public:
     // Common greedy phase shared by all leaders
     void greedy_descent(Individual* ind);
 
+    void sweep_descent(Individual* ind);
+
+    void light_descent(Individual* ind);
+
     // Shared state (points to Individual buffers after load_individual)
     Case* instance = nullptr;
     Preprocessor* preprocessor = nullptr;
@@ -116,6 +120,29 @@ protected:
     bool move6_inter_impro(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2, AcceptRule rule);
     bool move8_inter_impro(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2, AcceptRule rule);
     bool move9_inter_impro(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2, AcceptRule rule);
+
+    /* ============================ */
+    /* Sweep move executors         */
+    bool perform_intra_move_sweep(IntraGreedyMemFn fn);
+    bool perform_inter_move_sweep(InterGreedyMemFn fn);
+
+    std::vector<std::pair<int, int>> vec_route_pairs;
+
+    bool move7_intra_impro_sweep(int* route, int length, AcceptRule rule);
+    bool move8_inter_impro_sweep(int* r1, int* r2, int& len1, int& len2, int& load1, int& load2, AcceptRule rule);
+
+    /* ============================ */
+    /* Light move executors         */
+    static constexpr double kLightInterProb = 0.6;
+
+    std::bernoulli_distribution light_inter_choice_dist{kLightInterProb};
+    std::uniform_int_distribution<int> light_intra_move_dist{0, kNumIntraGreedy - 1};
+    std::uniform_int_distribution<int> light_inter_move_dist{0, kNumInterGreedy - 1};
+
+    std::vector<int> vec_route_order;
+
+    bool perform_intra_move_once(const IntraGreedyMemFn fn);
+    bool perform_inter_move_once(const InterGreedyMemFn fn);
 
     friend std::ostream& operator<<(std::ostream& os, const Leader& leader);
 };

@@ -5,10 +5,11 @@
 #include "case.hpp"
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 
 namespace fs = std::filesystem;
 
-Case::Case(const string& kDataPath, const string& file_name) {
+Case::Case(const std::string& kDataPath, const std::string& file_name) {
     this->file_name_ = file_name;
     this->instance_name_ = file_name.substr(0, file_name.find('.'));
 
@@ -62,8 +63,7 @@ void Case::read_problem(const std::filesystem::path& file_path) {
 
     std::ifstream infile(file_path);
     if (!infile.is_open()) {
-        std::cerr << "Failed to open file: " << file_path << std::endl;
-        exit(EXIT_FAILURE);
+        throw std::runtime_error("Failed to open file: " + file_path.string());
     }
 
     std::string line;
@@ -180,7 +180,7 @@ double Case::euclidean_distance(const int i, const int j) const {
     return std::sqrt(dx * dx + dy * dy);
 }
 
-double Case::calculate_total_dist(const vector<vector<int>>& chromR) const {
+double Case::calculate_total_dist(const std::vector<std::vector<int>>& chromR) const {
     double tour_length = 0.0;
 
     for (const auto& route : chromR) {
@@ -207,7 +207,7 @@ double Case::calculate_total_dist_follower(int **routes, const int num_routes, c
     return tour_length;
 }
 
-int Case::calculate_demand_sum(const vector<int> &route) const {
+int Case::calculate_demand_sum(const std::vector<int>& route) const {
     int demand_sum = 0;
     for(const auto node : route) {
         demand_sum += demand_[node];
@@ -216,7 +216,7 @@ int Case::calculate_demand_sum(const vector<int> &route) const {
     return demand_sum;
 }
 
-double Case::compute_total_distance(const vector<vector<int>> &routes) {
+double Case::compute_total_distance(const std::vector<std::vector<int>>& routes) {
     double tour_length = 0.0;
     for (auto& route : routes) {
         for (int j = 0; j < route.size() - 1; ++j) {
@@ -229,7 +229,7 @@ double Case::compute_total_distance(const vector<vector<int>> &routes) {
     return tour_length;
 }
 
-double Case::compute_total_distance(const vector<int> &route) const {
+double Case::compute_total_distance(const std::vector<int>& route) const {
     double tour_length = 0.0;
     for (int j = 0; j < route.size() - 1; ++j) {
         tour_length += distances_[route[j]][route[j + 1]];
@@ -238,8 +238,8 @@ double Case::compute_total_distance(const vector<int> &route) const {
     return tour_length;
 }
 
-vector<int> Case::compute_demand_sum_per_route(const vector<vector<int>> &routes) const {
-    vector<int> demand_sum_per_route;
+std::vector<int> Case::compute_demand_sum_per_route(const std::vector<std::vector<int>>& routes) const {
+    std::vector<int> demand_sum_per_route;
     for (auto & route : routes) {
         int temp = 0;
         for (const int node : route) {
