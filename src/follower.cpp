@@ -636,49 +636,113 @@ void Follower::recursive_charging_placement(const int m_len, const int n_len, in
 }
 
 double Follower::insert_station_by_all_enumeration(int* repaired_route, int& repaired_length) const {
-    const int length = repaired_length;
-    const auto route = new int[length];
-    memcpy(route, repaired_route, sizeof(int) * length);
-
-    vector<double> accumulated_distance(length, 0);
-    for (int i = 1; i < length; i++) {
+    const int original_length = repaired_length;
+    std::vector<int> route(repaired_route, repaired_route + original_length);
+    std::vector<double> accumulated_distance(original_length, 0.0);
+    for (int i = 1; i < original_length; ++i) {
         accumulated_distance[i] = accumulated_distance[i - 1] + instance->get_distance(route[i], route[i - 1]);
     }
     if (accumulated_distance.back() <= preprocessor->max_cruise_distance_) {
-        delete[] route;
         return accumulated_distance.back();
     }
 
-    const int upper_bound = ceil(accumulated_distance.back() / preprocessor->max_cruise_distance_);
-    const int lower_bound = floor(accumulated_distance.back() / preprocessor->max_cruise_distance_);
-    const auto chosen_pos = new int[length];
-    const auto chosen_sta = new int[length];
-    double cost = numeric_limits<double>::max();
-    ChargingMeta meta;
-    meta.cost = numeric_limits<double>::max();
-    for (int i = lower_bound; i <= upper_bound; i++) {
-        ChargingMeta iter_meta = try_enumerate_n_stations_to_route(0, i, chosen_sta, chosen_pos,cost, i, route, length, accumulated_distance);
-        if (cost != numeric_limits<double>::max() && cost < meta.cost) {
-            meta = iter_meta;
-        }
-    }
-    delete[] chosen_pos;
-    delete[] chosen_sta;
-    delete[] route;
+    const int lower_bound = static_cast<int>(std::floor(accumulated_distance.back() / preprocessor->max_cruise_distance_));
+    const int upper_bound = static_cast<int>(std::ceil(accumulated_distance.back() / preprocessor->max_cruise_distance_));
 
-    if (cost != numeric_limits<double>::max()) {
-        for (int k = meta.num_stations - 1; k >= 0; k--) {
-            const int insertPos = meta.chosen_pos[k] + 1;
-            for (int i = repaired_length; i > insertPos; i--) {
+    std::vector<int> chosen_pos(original_length, 0);
+    std::vector<int> chosen_sta(original_length, 0);
+    ChargingMeta best_meta;
+    best_meta.cost = std::numeric_limits<double>::max();
+
+    const auto try_station_count = [&](const int station_count) {
+        double iter_cost = std::numeric_limits<double>::max();
+        ChargingMeta iter_meta = try_enumerate_n_stations_to_route(
+            0,
+            station_count,
+            chosen_sta.data(),
+            chosen_pos.data(),
+            iter_cost,
+            station_count,
+            route.data(),
+            original_length,
+            accumulated_distance);
+
+        if (iter_cost != std::numeric_limits<double>::max() && iter_meta.cost < best_meta.cost) {
+            best_meta = std::move(iter_meta);
+        }
+
+        return iter_cost != std::numeric_limits<double>::max();
+    };
+
+    const auto materialize_best_meta = [&]() {
+        std::memcpy(repaired_route, route.data(), sizeof(int) * original_length);
+        repaired_length = original_length;
+        for (int k = best_meta.num_stations - 1; k >= 0; --k) {
+            const int insert_pos = best_meta.chosen_pos[k] + 1;
+            for (int i = repaired_length; i > insert_pos; --i) {
                 repaired_route[i] = repaired_route[i - 1];
             }
-            repaired_route[insertPos] = meta.chosen_sta[k];
-            repaired_length++;
+            repaired_route[insert_pos] = best_meta.chosen_sta[k];
+            ++repaired_length;
         }
 
-        return cost;
+        return best_meta.cost;
+    };
+
+    // Preserve the original exact refinement range first to avoid perturbing instances that already work well.
+    for (int k = lower_bound; k <= upper_bound; ++k) {
+        try_station_count(k);
     }
-    return -1;
+    if (best_meta.cost != std::numeric_limits<double>::max()) {
+        return materialize_best_meta();
+    }
+
+    // Only if the original range fails, use a feasible remove-enum route to extend the station-count search safely.
+    std::vector<int> feasible_bound_route(node_cap, 0);
+    std::memcpy(feasible_bound_route.data(), repaired_route, sizeof(int) * original_length);
+    int feasible_bound_length = original_length;
+    const double feasible_bound_cost = insert_station_by_remove_enum(
+        feasible_bound_route.data(), feasible_bound_length);
+
+    if (feasible_bound_cost >= 0) {
+        const int feasible_upper_bound = feasible_bound_length - original_length;
+        const int expanded_lower_bound = upper_bound + 1;
+        int first_feasible_k = -1;
+
+        for (int k = expanded_lower_bound; k <= feasible_upper_bound; ++k) {
+            if (try_station_count(k)) {
+                first_feasible_k = k;
+                break;
+            }
+        }
+
+        if (first_feasible_k != -1) {
+            for (int k = first_feasible_k + 1; k <= feasible_upper_bound; ++k) {
+                try_station_count(k);
+            }
+            return materialize_best_meta();
+        }
+    }
+
+    // Fall back to the standard follower path as a safety net when exact refinement still fails.
+    std::vector<int> standard_fallback_route(node_cap, 0);
+    std::memcpy(standard_fallback_route.data(), repaired_route, sizeof(int) * original_length);
+    int standard_fallback_length = original_length;
+    double standard_fallback_cost = insert_station_by_simple_enum(
+        standard_fallback_route.data(), standard_fallback_length);
+    if (standard_fallback_cost < 0) {
+        std::memcpy(standard_fallback_route.data(), repaired_route, sizeof(int) * original_length);
+        standard_fallback_length = original_length;
+        standard_fallback_cost = insert_station_by_remove_enum(
+            standard_fallback_route.data(), standard_fallback_length);
+        if (standard_fallback_cost < 0) {
+            return -1.0;
+        }
+    }
+
+    std::memcpy(repaired_route, standard_fallback_route.data(), sizeof(int) * standard_fallback_length);
+    repaired_length = standard_fallback_length;
+    return standard_fallback_cost;
 }
 
 ChargingMeta Follower::try_enumerate_n_stations_to_route(const int m_len, const int n_len, int *chosen_sta,
@@ -686,6 +750,7 @@ ChargingMeta Follower::try_enumerate_n_stations_to_route(const int m_len, const 
     const vector<double> &accumulated_distance) const {
 
     ChargingMeta meta;
+    meta.cost = std::numeric_limits<double>::max();
 
     // This structure is used in the "enumerate stations"
     struct State {
