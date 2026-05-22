@@ -90,6 +90,19 @@ void CommandLine::parse_parameters(Parameters& params) const {
         params.basin_num_candidates = get_int("basin_candidates", params.basin_num_candidates);
         params.basin_guided_restart_probability = get_double("basin_guided_prob", params.basin_guided_restart_probability);
         params.basin_diversity_threshold = get_double("basin_diversity", params.basin_diversity_threshold);
+        params.two_stage_random_seed = get_int("tsa_random_seed", params.two_stage_random_seed);
+        params.two_stage_min_destroy_abs = get_int("tsa_min_destroy_abs", params.two_stage_min_destroy_abs);
+        params.two_stage_max_destroy_abs = get_int("tsa_max_destroy_abs", params.two_stage_max_destroy_abs);
+        params.two_stage_start_deviation = get_double("tsa_start_dev", params.two_stage_start_deviation);
+        params.two_stage_decay = get_double("tsa_decay", params.two_stage_decay);
+        params.two_stage_score_accepted = get_double("tsa_score_acc", params.two_stage_score_accepted);
+        params.two_stage_score_improved = get_double("tsa_score_imp", params.two_stage_score_improved);
+        params.two_stage_score_global_best = get_double("tsa_score_best", params.two_stage_score_global_best);
+        params.two_stage_min_destroy_ratio = get_double("tsa_min_destroy_ratio", params.two_stage_min_destroy_ratio);
+        params.two_stage_max_destroy_ratio = get_double("tsa_max_destroy_ratio", params.two_stage_max_destroy_ratio);
+        params.two_stage_geo_destroy_rand_factor = get_double("tsa_geo_bias", params.two_stage_geo_destroy_rand_factor);
+        params.two_stage_history_destroy_rand_factor = get_double("tsa_hist_bias", params.two_stage_history_destroy_rand_factor);
+        params.two_stage_repair_rand_factor = get_double("tsa_repair_bias", params.two_stage_repair_rand_factor);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
         display_help();
@@ -105,7 +118,7 @@ void CommandLine::display_help() {
     std::cout << "--------------------------------------------------- Parameters Instruction  ---------------------------------------------------" << std::endl;
     std::cout << "Usage: ./Run [options]\n"
               << "Options:\n"
-              << "  -alg [enum]                  : Algorithm name (e.g., Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
+              << "  -alg [enum]                  : Algorithm name (e.g., Lahc, Shscs, BasinSearch, BasinSearchNoLahc, TwoStageAlns)\n"
               << "  -ins [filename]              : Problem instance filename\n"
               << "  -log [0|1]                   : Enable logging (default: 0)\n"
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
@@ -133,7 +146,20 @@ void CommandLine::display_help() {
               << "  -basin_idle [int]            : BasinSearch exploration idle limit per cycle (default: 50)\n"
               << "  -basin_candidates [int]      : BasinSearch promising basin candidates returned per cycle (default: 5)\n"
               << "  -basin_guided_prob [double]  : BasinSearch deprecated compatibility flag; guided restart is ignored (default: 0.00)\n"
-              << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n";
+              << "  -basin_diversity [double]    : BasinSearch maximum incumbent similarity before diversity rejection (default: 0.85)\n"
+              << "  --tsa_random_seed [int]      : TwoStageAlns single-thread seed override (default: disabled)\n"
+              << "  --tsa_min_destroy_abs [int]  : TwoStageAlns minimum absolute destroy size (default: 5)\n"
+              << "  --tsa_max_destroy_abs [int]  : TwoStageAlns maximum absolute destroy size (default: 150)\n"
+              << "  --tsa_start_dev [double]     : TwoStageAlns initial record-deviation gap (default: 0.0167)\n"
+              << "  --tsa_decay [double]         : TwoStageAlns adaptive-weight decay (default: 0.99)\n"
+              << "  --tsa_score_acc [double]     : TwoStageAlns score for accepted solutions (default: 2.0)\n"
+              << "  --tsa_score_imp [double]     : TwoStageAlns score for improving solutions (default: 4.0)\n"
+              << "  --tsa_score_best [double]    : TwoStageAlns score for new best upper solutions (default: 10.0)\n"
+              << "  --tsa_min_destroy_ratio [double] : TwoStageAlns minimum relative destroy size (default: 0.10)\n"
+              << "  --tsa_max_destroy_ratio [double] : TwoStageAlns maximum relative destroy size (default: 0.40)\n"
+              << "  --tsa_geo_bias [double]      : TwoStageAlns geo destroy bias (default: 5.0)\n"
+              << "  --tsa_hist_bias [double]     : TwoStageAlns history destroy bias (default: 5.0)\n"
+              << "  --tsa_repair_bias [double]   : TwoStageAlns randomized regret factor (default: 1.5)\n";
     std::cout << "-------------------------------------------------------------------------------------------------------------------------------" << std::endl;
 }
 
@@ -191,8 +217,10 @@ Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
     if (lower_algo == "lahc") return Algorithm::LAHC;
     if (lower_algo == "shscs") return Algorithm::SHSCS;
     if (lower_algo == "basinsearch" || lower_algo == "basin_search") return Algorithm::BASINSEARCH;
+    if (lower_algo == "basinsearch_no_lahc" || lower_algo == "basin_search_no_lahc" ||
+        lower_algo == "basinsearchnolahc") return Algorithm::BASINSEARCHNOLAHC;
     if (lower_algo == "twostagealns" || lower_algo == "two_stage_alns") return Algorithm::TWOSTAGEALNS;
 
     throw std::invalid_argument(
-        "Unknown algorithm '" + algo_str + "'. Supported algorithms: Lahc, Shscs, BasinSearch, TwoStageAlns.");
+        "Unknown algorithm '" + algo_str + "'. Supported algorithms: Lahc, Shscs, BasinSearch, BasinSearchNoLahc, TwoStageAlns.");
 }

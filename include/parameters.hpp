@@ -8,7 +8,7 @@
 #include<iostream>
 #include<string>
 
-enum class Algorithm { LAHC, SHSCS, BASINSEARCH, TWOSTAGEALNS };
+enum class Algorithm { LAHC, SHSCS, BASINSEARCH, BASINSEARCHNOLAHC, TWOSTAGEALNS };
 
 struct Parameters {
     // Running parameters
@@ -48,6 +48,21 @@ struct Parameters {
     double basin_guided_restart_probability; // BasinSearch: deprecated compatibility knob; guided restart is disabled in the current framework
     double basin_diversity_threshold;   // BasinSearch: maximum edge-overlap similarity allowed to skip incumbent basin
 
+    // TwoStageAlns parameters
+    int two_stage_random_seed;           // TwoStageAlns: optional single-run random seed override, disabled when < 0
+    double two_stage_start_deviation;    // TwoStageAlns: initial record-deviation acceptance gap
+    double two_stage_decay;              // TwoStageAlns: adaptive weight decay
+    double two_stage_score_accepted;     // TwoStageAlns: score for accepted solution
+    double two_stage_score_improved;     // TwoStageAlns: score for improving solution
+    double two_stage_score_global_best;  // TwoStageAlns: score for new best upper solution
+    double two_stage_min_destroy_ratio;  // TwoStageAlns: minimum relative destroy size
+    double two_stage_max_destroy_ratio;  // TwoStageAlns: maximum relative destroy size
+    int two_stage_min_destroy_abs;       // TwoStageAlns: minimum absolute destroy size
+    int two_stage_max_destroy_abs;       // TwoStageAlns: maximum absolute destroy size
+    double two_stage_geo_destroy_rand_factor;     // TwoStageAlns: geo destroy bias
+    double two_stage_history_destroy_rand_factor; // TwoStageAlns: history destroy bias
+    double two_stage_repair_rand_factor;          // TwoStageAlns: randomized regret repair factor
+
     // Constructor: Initializes default values
     Parameters() :
             algorithm(Algorithm::LAHC),
@@ -81,6 +96,20 @@ struct Parameters {
         basin_num_candidates = 5;
         basin_guided_restart_probability = 0.0;
         basin_diversity_threshold = 0.85;
+
+        two_stage_random_seed = -1;
+        two_stage_start_deviation = 0.0167;
+        two_stage_decay = 0.99;
+        two_stage_score_accepted = 2.0;
+        two_stage_score_improved = 4.0;
+        two_stage_score_global_best = 10.0;
+        two_stage_min_destroy_ratio = 0.10;
+        two_stage_max_destroy_ratio = 0.40;
+        two_stage_min_destroy_abs = 5;
+        two_stage_max_destroy_abs = 150;
+        two_stage_geo_destroy_rand_factor = 5.0;
+        two_stage_history_destroy_rand_factor = 5.0;
+        two_stage_repair_rand_factor = 1.5;
     }
 };
 

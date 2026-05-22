@@ -52,7 +52,8 @@ void run_algorithm(const int run, const Parameters* params, const int seed, vect
             delete shscs;
             break;
         }
-        case Algorithm::BASINSEARCH: {
+        case Algorithm::BASINSEARCH:
+        case Algorithm::BASINSEARCHNOLAHC: {
             const auto basin_search = new BasinSearch(seed, instance, preprocessor);
             const double final_cost = basin_search->run();
 
@@ -103,7 +104,11 @@ int main(int argc, char* argv[]) {
 
         // === 3. Algorithm running ===
         if (!params.enable_multithreading) {
-            run_algorithm(1, &params, params.seed, std::ref(perf_of_trials));
+            int run_seed = params.seed;
+            if (params.algorithm == Algorithm::TWOSTAGEALNS && params.two_stage_random_seed >= 0) {
+                run_seed = params.two_stage_random_seed;
+            }
+            run_algorithm(1, &params, run_seed, std::ref(perf_of_trials));
         } else {
             #pragma omp parallel for default(none) shared(params, perf_of_trials)
             for (int run = 1; run <= MAX_TRIALS; ++run) {

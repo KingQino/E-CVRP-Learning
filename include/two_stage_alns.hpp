@@ -73,19 +73,18 @@ private:
     static constexpr int kNumDestroyMethods = 3;
     static constexpr int kNumRepairMethods = 2;
 
-    // PALNS-CVRP defaults hardcoded for this two-stage upper-level ALNS.
-    static constexpr double kStartDeviation = 0.0167;
-    static constexpr double kAdaptiveDecay = 0.99;
-    static constexpr double kScoreAccepted = 2.0;
-    static constexpr double kScoreImproved = 4.0;
-    static constexpr double kScoreGlobalBest = 10.0;
-    static constexpr double kMinDestroyRatio = 0.10;
-    static constexpr double kMaxDestroyRatio = 0.40;
-    static constexpr int kMinDestroyAbs = 5;
-    static constexpr int kMaxDestroyAbs = 150;
-    static constexpr double kGeoDestroyRandFactor = 5.0;
-    static constexpr double kHistoryDestroyRandFactor = 5.0;
-    static constexpr double kRepairRandFactor = 1.5;
+    double start_deviation;
+    double adaptive_decay;
+    double score_accepted;
+    double score_improved;
+    double score_global_best;
+    double min_destroy_ratio;
+    double max_destroy_ratio;
+    int min_destroy_abs;
+    int max_destroy_abs;
+    double geo_destroy_rand_factor;
+    double history_destroy_rand_factor;
+    double repair_rand_factor;
 
     static inline constexpr std::array<const char*, kNumDestroyMethods> kDestroyLabels = {
         "random_destroy",
@@ -143,7 +142,7 @@ private:
     bool repair_regret2(WorkingSolution& work, double randomized_factor);
     bool apply_repair(WorkingSolution& work, RepairMethod method);
     [[nodiscard]] int roulette_wheel_selection(const double* weights, int count);
-    [[nodiscard]] static double calc_score(bool accepted, bool improved, bool new_best_upper);
+    [[nodiscard]] double calc_score(bool accepted, bool improved, bool new_best_upper) const;
     [[nodiscard]] double acceptance_deviation() const;
     [[nodiscard]] bool should_accept(double candidate_upper) const;
     void update_arc_history(const Individual& ind);

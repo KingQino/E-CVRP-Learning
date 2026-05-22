@@ -166,3 +166,21 @@ TEST_F(BasinSearchTest, RunFinalizesFromUpperIncumbentWhenFollowerNeverTriggers)
     EXPECT_LT(search.global_best_lower->lower_cost, std::numeric_limits<double>::max() / 4.0);
     expect_valid_customer_assignment(*search.global_best_lower, *instance);
 }
+
+TEST_F(BasinSearchTest, NoLahcVariantEvaluatesBilevelCandidatesWithoutLahcIterations) {
+    Parameters params = make_basin_params();
+    params.algorithm = Algorithm::BASINSEARCHNOLAHC;
+    params.enable_final_refinement = false;
+
+    auto preprocessor = make_preprocessor(params, 4000.0);
+    BasinSearch search(params.seed, instance.get(), preprocessor.get());
+
+    const double final_cost = search.run();
+
+    EXPECT_TRUE(std::isfinite(final_cost));
+    EXPECT_GT(final_cost, 0.0);
+    EXPECT_EQ(search.lahc_total_iters, 0);
+    EXPECT_GT(search.alns_total_iters, 0);
+    EXPECT_LT(search.global_best_lower->lower_cost, std::numeric_limits<double>::max() / 4.0);
+    expect_valid_customer_assignment(*search.global_best_lower, *instance);
+}

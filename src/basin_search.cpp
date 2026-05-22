@@ -31,9 +31,15 @@ BasinSearch::ExploredBasinRep::ExploredBasinRep(Case* instance, Preprocessor* pr
 }
 
 BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preprocessor)
-    : HeuristicInterface("BASINSEARCH", seed, instance, preprocessor) {
+    : HeuristicInterface(preprocessor->params.algorithm == Algorithm::BASINSEARCHNOLAHC
+                         ? "BASINSEARCHNOLAHC"
+                         : "BASINSEARCH",
+                         seed,
+                         instance,
+                         preprocessor) {
     enable_logging = preprocessor->params.enable_logging;
     stop_criteria = preprocessor->params.stop_criteria;
+    enable_lahc_intensification = preprocessor->params.algorithm != Algorithm::BASINSEARCHNOLAHC;
 
     iter_global = 0L;
     cycle_idx = 0L;
@@ -235,7 +241,16 @@ void BasinSearch::run_bootstrap_cycle() {
 
 
     log_cycle_candidate_selected();
-    run_lahc_stage(*current);
+    if (enable_lahc_intensification) {
+        run_lahc_stage(*current);
+    } else {
+        BasinCandidate bootstrap_candidate(instance, preprocessor);
+        *bootstrap_candidate.solution = *current;
+        bootstrap_candidate.signature = build_upper_edge_signature(*current);
+        bootstrap_candidate.follower_checked = false;
+        bootstrap_candidate.discovery_iter = iter_global;
+        run_bilevel_evaluation_stage(bootstrap_candidate);
+    }
     log_cycle_end();
 }
 
@@ -258,7 +273,11 @@ void BasinSearch::run_heuristic() {
         last_selected_upper_cost = selected_candidate->solution->upper_cost;
         last_selected_lower_cost = selected_candidate->solution->lower_cost;
 
-        run_lahc_stage(*selected_candidate->solution);
+        if (enable_lahc_intensification) {
+            run_lahc_stage(*selected_candidate->solution);
+        } else {
+            run_bilevel_evaluation_stage(*selected_candidate);
+        }
     }
 
     log_cycle_end();
@@ -1187,6 +1206,39 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
                   global_best_upper->upper_cost,
                   global_best_lower->lower_cost,
                   "basin_complete");
+    }
+}
+
+void BasinSearch::run_bilevel_evaluation_stage(BasinCandidate& selected_candidate) {
+    *current = *selected_candidate.solution;
+    current->lower_cost = std::numeric_limits<double>::max();
+
+    if (enable_logging) {
+        log_event("bilevel", 0L, "bilevel_eval_start",
+                  current->upper_cost,
+                  current->lower_cost,
+                  global_best_upper->upper_cost,
+                  global_best_lower->lower_cost,
+                  "no_lahc_intensification");
+    }
+
+    run_follower_and_update(current.get());
+    selected_candidate.follower_checked = true;
+    *selected_candidate.solution = *current;
+
+    last_basin_upper_cost = current->upper_cost;
+    last_basin_lower_cost = current->lower_cost;
+    last_selected_lower_cost = current->lower_cost;
+
+    update_explored_basin_archive(*current, true);
+
+    if (enable_logging) {
+        log_event("bilevel", 1L, "bilevel_eval_end",
+                  current->upper_cost,
+                  current->lower_cost,
+                  global_best_upper->upper_cost,
+                  global_best_lower->lower_cost,
+                  "basin_complete_without_lahc");
     }
 }
 

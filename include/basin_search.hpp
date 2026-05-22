@@ -48,6 +48,7 @@ public:
     Initializer* initializer;
     LeaderSingle* leader;
     Follower* follower;
+    bool enable_lahc_intensification;
 
     BasinSearch(int seed, Case* instance, Preprocessor* preprocessor);
     ~BasinSearch() override;
@@ -230,6 +231,7 @@ private:
     // Stage runners.
     void run_alns_stage(const Individual& seed_solution);
     void run_lahc_stage(const Individual& seed_solution);
+    void run_bilevel_evaluation_stage(BasinCandidate& selected_candidate);
 
     // Logging and profiling output.
     static void write_csv_cost(std::ostream& os, double value);

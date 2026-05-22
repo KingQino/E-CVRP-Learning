@@ -87,6 +87,75 @@ TEST(CommandLineTest, ParseTwoStageAlnsAlgorithmAlias) {
     EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
 }
 
+TEST(CommandLineTest, ParseBasinSearchNoLahcAlgorithmAlias) {
+    const fs::path fake_executable = find_fake_executable();
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "basinsearch_no_lahc",
+        "-ins", "E-n29-k4-s7.evrp",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+    ::testing::internal::CaptureStdout();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(params.algorithm, Algorithm::BASINSEARCHNOLAHC);
+}
+
+TEST(CommandLineTest, ParseTwoStageAlnsIraceParameters) {
+    const fs::path fake_executable = find_fake_executable();
+    ASSERT_TRUE(fs::exists(fake_executable));
+
+    const std::string fake_exe_str = fake_executable.string();
+
+    const char* argv[] = {
+        fake_exe_str.c_str(),
+        "-alg", "two_stage_alns",
+        "--tsa_random_seed", "1",
+        "--tsa_min_destroy_abs", "5",
+        "--tsa_max_destroy_abs", "150",
+        "--tsa_start_dev", "0.012",
+        "--tsa_decay", "0.9762",
+        "--tsa_score_acc", "2",
+        "--tsa_score_imp", "3",
+        "--tsa_score_best", "11",
+        "--tsa_min_destroy_ratio", "0.0523",
+        "--tsa_max_destroy_ratio", "0.3598",
+        "--tsa_geo_bias", "6.1626",
+        "--tsa_hist_bias", "3.5529",
+        "--tsa_repair_bias", "2.3558",
+    };
+    constexpr int argc = std::size(argv);
+
+    CommandLine cmd(argc, const_cast<char**>(argv));
+    Parameters params;
+    ::testing::internal::CaptureStdout();
+    cmd.parse_parameters(params);
+    ::testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(params.algorithm, Algorithm::TWOSTAGEALNS);
+    EXPECT_EQ(params.two_stage_random_seed, 1);
+    EXPECT_EQ(params.two_stage_min_destroy_abs, 5);
+    EXPECT_EQ(params.two_stage_max_destroy_abs, 150);
+    EXPECT_DOUBLE_EQ(params.two_stage_start_deviation, 0.012);
+    EXPECT_DOUBLE_EQ(params.two_stage_decay, 0.9762);
+    EXPECT_DOUBLE_EQ(params.two_stage_score_accepted, 2.0);
+    EXPECT_DOUBLE_EQ(params.two_stage_score_improved, 3.0);
+    EXPECT_DOUBLE_EQ(params.two_stage_score_global_best, 11.0);
+    EXPECT_DOUBLE_EQ(params.two_stage_min_destroy_ratio, 0.0523);
+    EXPECT_DOUBLE_EQ(params.two_stage_max_destroy_ratio, 0.3598);
+    EXPECT_DOUBLE_EQ(params.two_stage_geo_destroy_rand_factor, 6.1626);
+    EXPECT_DOUBLE_EQ(params.two_stage_history_destroy_rand_factor, 3.5529);
+    EXPECT_DOUBLE_EQ(params.two_stage_repair_rand_factor, 2.3558);
+}
+
 TEST(CommandLineTest, ShortHelpFlagExitsSuccessfully) {
     const fs::path fake_executable = find_fake_executable();
     ASSERT_TRUE(fs::exists(fake_executable));

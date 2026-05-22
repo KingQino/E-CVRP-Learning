@@ -16,6 +16,18 @@ TwoStageAlns::TwoStageAlns(const int seed, Case* instance, Preprocessor* preproc
     : HeuristicInterface("TWOSTAGEALNS", seed, instance, preprocessor) {
     enable_logging = preprocessor->params.enable_logging;
     stop_criteria = preprocessor->params.stop_criteria;
+    start_deviation = preprocessor->params.two_stage_start_deviation;
+    adaptive_decay = preprocessor->params.two_stage_decay;
+    score_accepted = preprocessor->params.two_stage_score_accepted;
+    score_improved = preprocessor->params.two_stage_score_improved;
+    score_global_best = preprocessor->params.two_stage_score_global_best;
+    min_destroy_ratio = preprocessor->params.two_stage_min_destroy_ratio;
+    max_destroy_ratio = preprocessor->params.two_stage_max_destroy_ratio;
+    min_destroy_abs = preprocessor->params.two_stage_min_destroy_abs;
+    max_destroy_abs = preprocessor->params.two_stage_max_destroy_abs;
+    geo_destroy_rand_factor = preprocessor->params.two_stage_geo_destroy_rand_factor;
+    history_destroy_rand_factor = preprocessor->params.two_stage_history_destroy_rand_factor;
+    repair_rand_factor = preprocessor->params.two_stage_repair_rand_factor;
 
     iter_global = 0L;
     alns_iter = 0L;
@@ -187,10 +199,10 @@ void TwoStageAlns::run_heuristic() {
         }
 
         const double score = calc_score(accepted, improved, new_best_upper);
-        destroy_weights[last_destroy_idx] = destroy_weights[last_destroy_idx] * kAdaptiveDecay +
-                                            score * (1.0 - kAdaptiveDecay);
-        repair_weights[last_repair_idx] = repair_weights[last_repair_idx] * kAdaptiveDecay +
-                                          score * (1.0 - kAdaptiveDecay);
+        destroy_weights[last_destroy_idx] = destroy_weights[last_destroy_idx] * adaptive_decay +
+                                            score * (1.0 - adaptive_decay);
+        repair_weights[last_repair_idx] = repair_weights[last_repair_idx] * adaptive_decay +
+                                          score * (1.0 - adaptive_decay);
 
         ++alns_iter;
         ++iter_global;
@@ -293,10 +305,10 @@ void TwoStageAlns::load_working_solution(Individual* ind, const WorkingSolution&
 }
 
 int TwoStageAlns::calc_destroy_count() {
-    int min_remove = std::max(kMinDestroyAbs,
-        static_cast<int>(kMinDestroyRatio * static_cast<double>(instance->num_customer_)));
-    int max_remove = std::min(kMaxDestroyAbs,
-        static_cast<int>(kMaxDestroyRatio * static_cast<double>(instance->num_customer_)));
+    int min_remove = std::max(min_destroy_abs,
+        static_cast<int>(min_destroy_ratio * static_cast<double>(instance->num_customer_)));
+    int max_remove = std::min(max_destroy_abs,
+        static_cast<int>(max_destroy_ratio * static_cast<double>(instance->num_customer_)));
 
     min_remove = std::min(min_remove, instance->num_customer_);
     max_remove = std::min(max_remove, instance->num_customer_);
@@ -429,7 +441,7 @@ void TwoStageAlns::destroy_geo(WorkingSolution& work) {
         std::uniform_int_distribution<int> removed_dist(0, static_cast<int>(selected.size()) - 1);
         const int anchor = selected[removed_dist(random_engine)];
 
-        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), kGeoDestroyRandFactor) *
+        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), geo_destroy_rand_factor) *
             static_cast<double>(remaining_count - 1));
 
         int chosen_customer = -1;
@@ -485,7 +497,7 @@ void TwoStageAlns::destroy_history(WorkingSolution& work) {
     selected.reserve(n_remove);
 
     while (static_cast<int>(selected.size()) < n_remove && !candidates.empty()) {
-        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), kHistoryDestroyRandFactor) *
+        const int offset = static_cast<int>(pow(uniform_real_dist(random_engine), history_destroy_rand_factor) *
             static_cast<double>(candidates.size() - 1));
         selected.push_back(candidates[offset].customer);
         candidates.erase(candidates.begin() + offset);
@@ -641,7 +653,7 @@ bool TwoStageAlns::apply_repair(WorkingSolution& work, const RepairMethod method
         case RepairMethod::Regret2:
             return repair_regret2(work, 1.0);
         case RepairMethod::Regret2Randomized:
-            return repair_regret2(work, kRepairRandFactor);
+            return repair_regret2(work, repair_rand_factor);
     }
     return false;
 }
@@ -665,11 +677,11 @@ int TwoStageAlns::roulette_wheel_selection(const double* weights, const int coun
     return count - 1;
 }
 
-double TwoStageAlns::calc_score(const bool accepted, const bool improved, const bool new_best_upper) {
+double TwoStageAlns::calc_score(const bool accepted, const bool improved, const bool new_best_upper) const {
     double score = 1.0;
-    if (accepted) score = std::max(score, kScoreAccepted);
-    if (improved) score = std::max(score, kScoreImproved);
-    if (new_best_upper) score = std::max(score, kScoreGlobalBest);
+    if (accepted) score = std::max(score, score_accepted);
+    if (improved) score = std::max(score, score_improved);
+    if (new_best_upper) score = std::max(score, score_global_best);
     return score;
 }
 
@@ -683,7 +695,7 @@ double TwoStageAlns::acceptance_deviation() const {
     }
 
     progress = std::clamp(progress, 0.0, 1.0);
-    return std::max(0.0, kStartDeviation * (1.0 - progress));
+    return std::max(0.0, start_deviation * (1.0 - progress));
 }
 
 bool TwoStageAlns::should_accept(const double candidate_upper) const {
