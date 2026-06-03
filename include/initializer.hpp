@@ -30,6 +30,8 @@ public:
     void hien_balancing(std::vector<std::vector<int>>& routes) const;
     [[nodiscard]] std::vector<std::vector<int>> routes_constructor_with_split();
     [[nodiscard]] std::vector<std::vector<int>> routes_constructor_with_greedy_seq(bool random_seed_customers = true) const;
+    [[nodiscard]] std::vector<std::vector<int>> routes_constructor_with_randomized_nearest() const;
+    [[nodiscard]] std::vector<std::vector<int>> routes_constructor_with_randomized_sweep();
     [[nodiscard]] std::vector<std::vector<int>> routes_constructor_with_hien_method() const;
     [[nodiscard]] std::vector<std::vector<int>> routes_constructor_with_direct_encoding() const;
 };

@@ -8,7 +8,7 @@
 #include<iostream>
 #include<string>
 
-enum class Algorithm { LAHC, SHSCS, BASINSEARCH, TWOSTAGEALNS };
+enum class Algorithm { LAHC, SHSCS, BASINSEARCH, BASINSEARCH_CONSTRUCTIVE, TWOSTAGEALNS };
 
 struct Parameters {
     // Running parameters

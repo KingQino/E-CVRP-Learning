@@ -5,6 +5,7 @@
 #include "initializer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 using namespace std;
@@ -325,6 +326,102 @@ vector<vector<int>> Initializer::routes_constructor_with_greedy_seq(const bool r
     }
 
     return routes;
+}
+
+vector<vector<int>> Initializer::routes_constructor_with_randomized_nearest() const {
+    vector<int> unassigned(preprocessor->customer_ids_);
+    vector<char> is_unassigned(instance->problem_size_, 0);
+    for (const int customer : unassigned) {
+        is_unassigned[customer] = 1;
+    }
+
+    auto erase_unassigned = [&](const int customer) {
+        is_unassigned[customer] = 0;
+        unassigned.erase(std::remove(unassigned.begin(), unassigned.end(), customer), unassigned.end());
+    };
+
+    vector<vector<int>> routes;
+    routes.reserve(std::min(instance->num_customer_, preprocessor->route_cap_));
+
+    while (!unassigned.empty()) {
+        std::uniform_int_distribution<int> seed_dist(0, static_cast<int>(unassigned.size()) - 1);
+        const int seed_customer = unassigned[seed_dist(random_engine)];
+        vector<int> route = {instance->depot_, seed_customer, instance->depot_};
+        int route_load = instance->get_customer_demand_(seed_customer);
+        erase_unassigned(seed_customer);
+
+        while (!unassigned.empty()) {
+            const int anchor = route[route.size() - 2];
+            vector<int> nearest_feasible;
+            nearest_feasible.reserve(4);
+
+            for (const int customer : preprocessor->sorted_nearby_customers_[anchor]) {
+                if (!is_unassigned[customer]) continue;
+                if (route_load + instance->get_customer_demand_(customer) > instance->max_vehicle_capa_) continue;
+                nearest_feasible.push_back(customer);
+                if (nearest_feasible.size() >= 4) break;
+            }
+
+            if (nearest_feasible.empty()) {
+                for (const int customer : unassigned) {
+                    if (route_load + instance->get_customer_demand_(customer) <= instance->max_vehicle_capa_) {
+                        nearest_feasible.push_back(customer);
+                    }
+                }
+            }
+
+            if (nearest_feasible.empty()) break;
+
+            std::uniform_int_distribution<int> pick_dist(0, static_cast<int>(nearest_feasible.size()) - 1);
+            const int next_customer = nearest_feasible[pick_dist(random_engine)];
+            route.insert(route.end() - 1, next_customer);
+            route_load += instance->get_customer_demand_(next_customer);
+            erase_unassigned(next_customer);
+        }
+
+        routes.push_back(std::move(route));
+    }
+
+    return routes;
+}
+
+vector<vector<int>> Initializer::routes_constructor_with_randomized_sweep() {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kTwoPi = 2.0 * kPi;
+
+    const auto [depot_x, depot_y] = instance->positions_[instance->depot_];
+    std::uniform_real_distribution<double> offset_dist(0.0, kTwoPi);
+    const double offset = offset_dist(random_engine);
+    const bool reverse_order = std::bernoulli_distribution(0.5)(random_engine);
+
+    vector<pair<double, int>> ordered_customers;
+    ordered_customers.reserve(preprocessor->customer_ids_.size());
+    for (const int customer : preprocessor->customer_ids_) {
+        const auto [x, y] = instance->positions_[customer];
+        double angle = std::atan2(y - depot_y, x - depot_x) + offset;
+        while (angle < 0.0) angle += kTwoPi;
+        while (angle >= kTwoPi) angle -= kTwoPi;
+        ordered_customers.emplace_back(angle, customer);
+    }
+
+    std::sort(ordered_customers.begin(), ordered_customers.end());
+    if (reverse_order) {
+        std::reverse(ordered_customers.begin(), ordered_customers.end());
+    }
+
+    vector<int> chromosome;
+    chromosome.reserve(ordered_customers.size());
+    for (const auto& [_, customer] : ordered_customers) {
+        chromosome.push_back(customer);
+    }
+
+    vector<vector<int>> all_routes = prins_split(chromosome);
+    for (auto& route : all_routes) {
+        route.insert(route.begin(), instance->depot_);
+        route.push_back(instance->depot_);
+    }
+
+    return all_routes;
 }
 
 vector<vector<int>> Initializer::routes_constructor_with_hien_method() const{

@@ -18,6 +18,8 @@
 
 class BasinSearch final : public HeuristicInterface, public StatsInterface {
 public:
+    enum class CandidateGenerator { Alns, Constructive };
+
     // Runtime configuration and high-level search state.
     bool enable_logging;
     int stop_criteria;
@@ -49,7 +51,8 @@ public:
     LeaderSingle* leader;
     Follower* follower;
 
-    BasinSearch(int seed, Case* instance, Preprocessor* preprocessor);
+    BasinSearch(int seed, Case* instance, Preprocessor* preprocessor,
+                CandidateGenerator candidate_generator = CandidateGenerator::Alns);
     ~BasinSearch() override;
 
     double run() override;
@@ -114,9 +117,18 @@ private:
     // Search operator catalogs and archive sizing.
     enum class DestroyMethod : int { Random = 0, Geo = 1 };
     enum class RepairMethod : int { Regret2 = 0, Regret2Randomized = 1 };
+    enum class ConstructiveMethod : int {
+        Split = 0,
+        GreedyRandom = 1,
+        GreedyDeterministic = 2,
+        Hien = 3,
+        RandomNearest = 4,
+        RandomSweep = 5
+    };
 
     static constexpr int kNumDestroyMethods = 2;
     static constexpr int kNumRepairMethods = 2;
+    static constexpr int kNumConstructiveMethods = 6;
     static constexpr double kPoolDuplicateSimilarityThreshold = 0.90;
     static constexpr int kExploredBasinArchiveSize = 5;
 
@@ -128,8 +140,17 @@ private:
         "regret2",
         "regret2_randomized"
     };
+    static inline constexpr std::array<const char*, kNumConstructiveMethods> kConstructiveLabels = {
+        "split",
+        "greedy_random",
+        "greedy_deterministic",
+        "hien_cluster",
+        "random_nearest",
+        "random_sweep"
+    };
 
     // Tunable BasinSearch parameters.
+    CandidateGenerator candidate_generator;
     double start_deviation;          // Initial acceptance slack used by the ALNS acceptance test.
     double adaptive_decay;           // Exponential smoothing factor for destroy/repair operator weights.
     double adaptive_score_accepted;  // Reward assigned when an ALNS candidate is accepted.
@@ -198,6 +219,7 @@ private:
     void construct_random_seed(Individual* seed_solution) const;
     void prepare_random_seed(Individual* seed_solution) const;
     void run_profiled_greedy_descent(Individual* ind);
+    void construct_seed_by_method(Individual* seed_solution, ConstructiveMethod method);
 
     // Working-solution conversion and ALNS operators.
     static void export_working_solution(const Individual* ind, WorkingSolution& work);
@@ -229,6 +251,7 @@ private:
 
     // Stage runners.
     void run_alns_stage(const Individual& seed_solution);
+    void run_constructive_stage(const Individual& seed_solution);
     void run_lahc_stage(const Individual& seed_solution);
 
     // Logging and profiling output.

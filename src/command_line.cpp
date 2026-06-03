@@ -105,7 +105,7 @@ void CommandLine::display_help() {
     std::cout << "--------------------------------------------------- Parameters Instruction  ---------------------------------------------------" << std::endl;
     std::cout << "Usage: ./Run [options]\n"
               << "Options:\n"
-              << "  -alg [enum]                  : Algorithm name (e.g., Lahc, Shscs, BasinSearch, TwoStageAlns)\n"
+              << "  -alg [enum]                  : Algorithm name (e.g., Lahc, Shscs, BasinSearch, BasinSearchConstructive, TwoStageAlns)\n"
               << "  -ins [filename]              : Problem instance filename\n"
               << "  -log [0|1]                   : Enable logging (default: 0)\n"
               << "  -stp [0|1]                   : Stopping criteria, 0: max-evals, 1: max-time (default: 0)\n"
@@ -191,8 +191,14 @@ Algorithm CommandLine::string_to_algorithm(const std::string& algo_str) {
     if (lower_algo == "lahc") return Algorithm::LAHC;
     if (lower_algo == "shscs") return Algorithm::SHSCS;
     if (lower_algo == "basinsearch" || lower_algo == "basin_search") return Algorithm::BASINSEARCH;
+    if (lower_algo == "basinsearchconstructive" ||
+        lower_algo == "basinsearch_constructive" ||
+        lower_algo == "constructive_basinsearch" ||
+        lower_algo == "basin_search_constructive") {
+        return Algorithm::BASINSEARCH_CONSTRUCTIVE;
+    }
     if (lower_algo == "twostagealns" || lower_algo == "two_stage_alns") return Algorithm::TWOSTAGEALNS;
 
     throw std::invalid_argument(
-        "Unknown algorithm '" + algo_str + "'. Supported algorithms: Lahc, Shscs, BasinSearch, TwoStageAlns.");
+        "Unknown algorithm '" + algo_str + "'. Supported algorithms: Lahc, Shscs, BasinSearch, BasinSearchConstructive, TwoStageAlns.");
 }

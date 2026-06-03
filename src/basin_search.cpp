@@ -30,8 +30,17 @@ BasinSearch::ExploredBasinRep::ExploredBasinRep(Case* instance, Preprocessor* pr
       completion_cycle(0L) {
 }
 
-BasinSearch::BasinSearch(const int seed, Case* instance, Preprocessor* preprocessor)
-    : HeuristicInterface("BASINSEARCH", seed, instance, preprocessor) {
+BasinSearch::BasinSearch(const int seed,
+                         Case* instance,
+                         Preprocessor* preprocessor,
+                         const CandidateGenerator candidate_generator)
+    : HeuristicInterface(candidate_generator == CandidateGenerator::Constructive
+                             ? "BASINSEARCH_CONSTRUCTIVE"
+                             : "BASINSEARCH",
+                         seed,
+                         instance,
+                         preprocessor),
+      candidate_generator(candidate_generator) {
     enable_logging = preprocessor->params.enable_logging;
     stop_criteria = preprocessor->params.stop_criteria;
 
@@ -240,7 +249,11 @@ void BasinSearch::run_bootstrap_cycle() {
 }
 
 void BasinSearch::run_heuristic() {
-    run_alns_stage(*current);
+    if (candidate_generator == CandidateGenerator::Constructive) {
+        run_constructive_stage(*current);
+    } else {
+        run_alns_stage(*current);
+    }
 
     last_candidate_count = static_cast<int>(promising_candidates.size());
 
@@ -355,6 +368,40 @@ void BasinSearch::construct_random_seed(Individual* seed_solution) const {
 void BasinSearch::prepare_random_seed(Individual* seed_solution) const {
     construct_random_seed(seed_solution);
     leader->sweep_descent(seed_solution);
+}
+
+void BasinSearch::construct_seed_by_method(Individual* seed_solution, const ConstructiveMethod method) {
+    vector<vector<int>> routes;
+
+    switch (method) {
+        case ConstructiveMethod::Split:
+            routes = initializer->routes_constructor_with_split();
+            break;
+        case ConstructiveMethod::GreedyRandom:
+            routes = initializer->routes_constructor_with_greedy_seq(true);
+            break;
+        case ConstructiveMethod::GreedyDeterministic:
+            routes = initializer->routes_constructor_with_greedy_seq(false);
+            break;
+        case ConstructiveMethod::Hien:
+            routes = initializer->routes_constructor_with_hien_method();
+            break;
+        case ConstructiveMethod::RandomNearest:
+            routes = initializer->routes_constructor_with_randomized_nearest();
+            break;
+        case ConstructiveMethod::RandomSweep:
+            routes = initializer->routes_constructor_with_randomized_sweep();
+            break;
+    }
+
+    if (routes.empty()) {
+        routes = initializer->routes_constructor_with_split();
+    }
+
+    seed_solution->clean();
+    seed_solution->load_routes(routes,
+                               instance->compute_total_distance(routes),
+                               instance->compute_demand_sum_per_route(routes));
 }
 
 // Working-solution conversion.
@@ -1046,6 +1093,86 @@ void BasinSearch::run_alns_stage(const Individual& seed_solution) {
     }
 }
 
+void BasinSearch::run_constructive_stage(const Individual& seed_solution) {
+    reset_adaptive_state();
+
+    *current = seed_solution;
+    stage_best_upper_cost = current->upper_cost;
+    alns_iter = 0L;
+    alns_idle_iter = 0L;
+    last_destroy_idx = -1;
+    last_repair_idx = -1;
+
+    const int attempt_limit = std::max(1, std::max(alns_idle_limit, promising_candidate_count));
+
+    while (within_global_budget() && alns_iter < attempt_limit) {
+        const int method_idx = static_cast<int>((cycle_idx + alns_iter) % kNumConstructiveMethods);
+        const auto method = static_cast<ConstructiveMethod>(method_idx);
+
+        construct_seed_by_method(alns_candidate.get(), method);
+        const double candidate_upper_before_ls = alns_candidate->upper_cost;
+        run_profiled_greedy_descent(alns_candidate.get());
+        const double candidate_upper_after_ls = alns_candidate->upper_cost;
+
+        const double prev_global_best_upper = global_best_upper->upper_cost;
+        update_global_bests(*alns_candidate, false);
+        if (enable_logging && global_best_upper->upper_cost < prev_global_best_upper - EPSILON) {
+            log_event("constructive", alns_iter + 1L, "global_best_upper",
+                      global_best_upper->upper_cost,
+                      std::numeric_limits<double>::quiet_NaN(),
+                      candidate_upper_before_ls,
+                      candidate_upper_after_ls,
+                      kConstructiveLabels[method_idx]);
+        }
+
+        consider_promising_candidate(*alns_candidate, false);
+
+        const bool new_best_upper = candidate_upper_after_ls < stage_best_upper_cost - EPSILON;
+        if (enable_logging) {
+            log_event("constructive", alns_iter + 1L, "candidate_built",
+                      candidate_upper_after_ls,
+                      std::numeric_limits<double>::quiet_NaN(),
+                      candidate_upper_before_ls,
+                      static_cast<double>(promising_candidates.size()),
+                      kConstructiveLabels[method_idx]);
+        }
+
+        if (new_best_upper) {
+            stage_best_upper_cost = candidate_upper_after_ls;
+            *current = *alns_candidate;
+            alns_idle_iter = 0L;
+            if (enable_logging) {
+                log_event("constructive", alns_iter + 1L, "stage_best_upper",
+                          stage_best_upper_cost,
+                          std::numeric_limits<double>::quiet_NaN(),
+                          static_cast<double>(promising_candidates.size()),
+                          candidate_upper_after_ls,
+                          kConstructiveLabels[method_idx]);
+            }
+        } else {
+            ++alns_idle_iter;
+        }
+
+        ++alns_iter;
+        ++alns_total_iters;
+        ++iter_global;
+
+        if (enable_logging) {
+            log_alns_iteration(0L,
+                               true,
+                               candidate_upper_before_ls,
+                               candidate_upper_after_ls,
+                               true,
+                               new_best_upper,
+                               new_best_upper);
+        }
+    }
+
+    if (promising_candidates.empty()) {
+        consider_promising_candidate(*current, current->lower_cost < std::numeric_limits<double>::max() / 4.0);
+    }
+}
+
 void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
     *current = seed_solution;
 
@@ -1286,8 +1413,8 @@ void BasinSearch::log_alns_iteration(const long removed_count,
     log_alns_trace << cycle_idx << ","
                    << alns_iter << ","
                       << iter_global << ","
-                      << kDestroyLabels[last_destroy_idx] << ","
-                      << kRepairLabels[last_repair_idx] << ","
+                      << (last_destroy_idx >= 0 ? kDestroyLabels[last_destroy_idx] : "constructive") << ","
+                      << (last_repair_idx >= 0 ? kRepairLabels[last_repair_idx] : "none") << ","
                       << removed_count << ","
                       << static_cast<int>(candidate_built) << ",";
 
@@ -1312,8 +1439,10 @@ void BasinSearch::log_alns_iteration(const long removed_count,
     write_csv_cost(log_alns_trace, pool_best_upper);
     log_alns_trace << ","
                    << promising_candidates.size() << ","
-                   << std::fixed << std::setprecision(6) << destroy_weights[last_destroy_idx] << ","
-                   << std::fixed << std::setprecision(6) << repair_weights[last_repair_idx] << ","
+                   << std::fixed << std::setprecision(6)
+                   << (last_destroy_idx >= 0 ? destroy_weights[last_destroy_idx] : 0.0) << ","
+                   << std::fixed << std::setprecision(6)
+                   << (last_repair_idx >= 0 ? repair_weights[last_repair_idx] : 0.0) << ","
                    << std::fixed << std::setprecision(6) << acceptance_deviation() << ","
                    << alns_idle_iter << ","
                    << std::fixed << std::setprecision(2) << instance->get_evals() << ","
