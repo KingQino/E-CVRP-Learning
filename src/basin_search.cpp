@@ -36,7 +36,9 @@ BasinSearch::BasinSearch(const int seed,
                          const CandidateGenerator candidate_generator)
     : HeuristicInterface(candidate_generator == CandidateGenerator::Constructive
                              ? "BASINSEARCH_CONSTRUCTIVE"
-                             : "BASINSEARCH",
+                             : (candidate_generator == CandidateGenerator::Geometry
+                                    ? "BASINSEARCH_GEOMETRY"
+                                    : "BASINSEARCH"),
                          seed,
                          instance,
                          preprocessor),
@@ -249,10 +251,16 @@ void BasinSearch::run_bootstrap_cycle() {
 }
 
 void BasinSearch::run_heuristic() {
-    if (candidate_generator == CandidateGenerator::Constructive) {
-        run_constructive_stage(*current);
-    } else {
-        run_alns_stage(*current);
+    switch (candidate_generator) {
+        case CandidateGenerator::Constructive:
+            run_constructive_stage(*current);
+            break;
+        case CandidateGenerator::Geometry:
+            run_geometry_stage(*current);
+            break;
+        case CandidateGenerator::Alns:
+            run_alns_stage(*current);
+            break;
     }
 
     last_candidate_count = static_cast<int>(promising_candidates.size());
@@ -402,6 +410,246 @@ void BasinSearch::construct_seed_by_method(Individual* seed_solution, const Cons
     seed_solution->load_routes(routes,
                                instance->compute_total_distance(routes),
                                instance->compute_demand_sum_per_route(routes));
+}
+
+bool BasinSearch::load_sequence_candidate(Individual* candidate, const std::vector<int>& sequence) {
+    if (static_cast<int>(sequence.size()) != instance->num_customer_) return false;
+
+    std::vector<char> seen(instance->problem_size_, 0);
+    for (const int customer : sequence) {
+        if (customer < instance->num_depot_ || customer >= instance->num_depot_ + instance->num_customer_) {
+            return false;
+        }
+        if (seen[customer]) return false;
+        seen[customer] = 1;
+    }
+
+    std::vector<std::vector<int>> routes;
+    initializer->prins_split(sequence, routes);
+    if (routes.empty()) return false;
+
+    candidate->clean();
+    candidate->load_routes(routes,
+                           instance->compute_total_distance(routes),
+                           instance->compute_demand_sum_per_route(routes));
+    return true;
+}
+
+bool BasinSearch::build_geometry_sequence(const Individual& source,
+                                          const GeometryMethod method,
+                                          std::vector<int>& sequence) {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kTwoPi = 2.0 * kPi;
+
+    const auto& depot_pos = instance->positions_[instance->depot_];
+    const double depot_x = depot_pos.first;
+    const double depot_y = depot_pos.second;
+
+    auto normalize_angle = [](double angle) {
+        constexpr double kLocalTwoPi = 6.28318530717958647692;
+        while (angle < 0.0) angle += kLocalTwoPi;
+        while (angle >= kLocalTwoPi) angle -= kLocalTwoPi;
+        return angle;
+    };
+
+    auto angle_of = [&](const int customer, const double offset = 0.0) {
+        const auto [x, y] = instance->positions_[customer];
+        return normalize_angle(std::atan2(y - depot_y, x - depot_x) + offset);
+    };
+
+    auto radius_of = [&](const int customer) {
+        const auto [x, y] = instance->positions_[customer];
+        const double dx = x - depot_x;
+        const double dy = y - depot_y;
+        return std::sqrt(dx * dx + dy * dy);
+    };
+
+    std::vector<int> source_sequence = source.get_chromosome();
+    if (static_cast<int>(source_sequence.size()) != instance->num_customer_) {
+        source_sequence = preprocessor->customer_ids_;
+    }
+    if (source_sequence.empty()) return false;
+
+    std::uniform_real_distribution<double> offset_dist(0.0, kTwoPi);
+    const double offset = offset_dist(random_engine);
+    sequence.clear();
+    sequence.reserve(source_sequence.size());
+
+    switch (method) {
+        case GeometryMethod::AngularSweep: {
+            std::vector<std::pair<double, int>> ordered;
+            ordered.reserve(preprocessor->customer_ids_.size());
+            for (const int customer : preprocessor->customer_ids_) {
+                ordered.emplace_back(angle_of(customer, offset), customer);
+            }
+            std::sort(ordered.begin(), ordered.end(), [&](const auto& lhs, const auto& rhs) {
+                if (std::abs(lhs.first - rhs.first) > EPSILON) return lhs.first < rhs.first;
+                return radius_of(lhs.second) < radius_of(rhs.second);
+            });
+            if (std::bernoulli_distribution(0.5)(random_engine)) {
+                std::reverse(ordered.begin(), ordered.end());
+            }
+            for (const auto& [_, customer] : ordered) {
+                sequence.push_back(customer);
+            }
+            break;
+        }
+        case GeometryMethod::RadialBands: {
+            std::vector<int> by_radius(preprocessor->customer_ids_);
+            std::sort(by_radius.begin(), by_radius.end(), [&](const int lhs, const int rhs) {
+                return radius_of(lhs) < radius_of(rhs);
+            });
+
+            const int band_count = std::min(5, std::max(2, static_cast<int>(std::sqrt(instance->num_customer_))));
+            std::vector<std::vector<int>> bands(band_count);
+            for (int i = 0; i < static_cast<int>(by_radius.size()); ++i) {
+                const int band_idx = std::min(band_count - 1,
+                                              i * band_count / static_cast<int>(by_radius.size()));
+                bands[band_idx].push_back(by_radius[i]);
+            }
+
+            std::vector<int> band_order(band_count);
+            std::iota(band_order.begin(), band_order.end(), 0);
+            if (std::bernoulli_distribution(0.5)(random_engine)) {
+                std::reverse(band_order.begin(), band_order.end());
+            }
+
+            for (const int band_idx : band_order) {
+                auto& band = bands[band_idx];
+                std::sort(band.begin(), band.end(), [&](const int lhs, const int rhs) {
+                    return angle_of(lhs, offset) < angle_of(rhs, offset);
+                });
+                if (std::bernoulli_distribution(0.5)(random_engine)) {
+                    std::reverse(band.begin(), band.end());
+                }
+                sequence.insert(sequence.end(), band.begin(), band.end());
+            }
+            break;
+        }
+        case GeometryMethod::SectorShuffle: {
+            const int sector_count = std::min(8, std::max(3, static_cast<int>(std::sqrt(instance->num_customer_)) + 1));
+            std::vector<std::vector<int>> sectors(sector_count);
+            for (const int customer : preprocessor->customer_ids_) {
+                const int sector_idx = std::min(sector_count - 1,
+                                                static_cast<int>(angle_of(customer, offset) / kTwoPi * sector_count));
+                sectors[sector_idx].push_back(customer);
+            }
+
+            for (auto& sector : sectors) {
+                std::sort(sector.begin(), sector.end(), [&](const int lhs, const int rhs) {
+                    return radius_of(lhs) < radius_of(rhs);
+                });
+                if (std::bernoulli_distribution(0.35)(random_engine)) {
+                    std::reverse(sector.begin(), sector.end());
+                }
+            }
+
+            std::vector<int> sector_order(sector_count);
+            std::iota(sector_order.begin(), sector_order.end(), 0);
+            std::shuffle(sector_order.begin(), sector_order.end(), random_engine);
+            for (const int sector_idx : sector_order) {
+                sequence.insert(sequence.end(), sectors[sector_idx].begin(), sectors[sector_idx].end());
+            }
+            break;
+        }
+        case GeometryMethod::ClusterRelocate: {
+            sequence = source_sequence;
+            const int n = static_cast<int>(sequence.size());
+            const int anchor_pos = std::uniform_int_distribution<int>(0, n - 1)(random_engine);
+            const int anchor = sequence[anchor_pos];
+            const int cluster_size = std::min(n, std::max(3, n / 8));
+
+            std::vector<char> selected(instance->problem_size_, 0);
+            std::vector<int> cluster;
+            cluster.reserve(cluster_size);
+            cluster.push_back(anchor);
+            selected[anchor] = 1;
+            for (const int nearby : preprocessor->sorted_nearby_customers_[anchor]) {
+                if (selected[nearby]) continue;
+                selected[nearby] = 1;
+                cluster.push_back(nearby);
+                if (static_cast<int>(cluster.size()) >= cluster_size) break;
+            }
+
+            double cx = 0.0;
+            double cy = 0.0;
+            for (const int customer : cluster) {
+                const auto [x, y] = instance->positions_[customer];
+                cx += x;
+                cy += y;
+            }
+            cx /= static_cast<double>(cluster.size());
+            cy /= static_cast<double>(cluster.size());
+
+            std::sort(cluster.begin(), cluster.end(), [&](const int lhs, const int rhs) {
+                const auto [lx, ly] = instance->positions_[lhs];
+                const auto [rx, ry] = instance->positions_[rhs];
+                return normalize_angle(std::atan2(ly - cy, lx - cx) + offset) <
+                       normalize_angle(std::atan2(ry - cy, rx - cx) + offset);
+            });
+            if (std::bernoulli_distribution(0.5)(random_engine)) {
+                std::reverse(cluster.begin(), cluster.end());
+            }
+
+            std::vector<int> remaining;
+            remaining.reserve(n - static_cast<int>(cluster.size()));
+            for (const int customer : sequence) {
+                if (!selected[customer]) remaining.push_back(customer);
+            }
+
+            const int insert_pos = remaining.empty()
+                ? 0
+                : std::uniform_int_distribution<int>(0, static_cast<int>(remaining.size()))(random_engine);
+            sequence = remaining;
+            sequence.insert(sequence.begin() + insert_pos, cluster.begin(), cluster.end());
+            break;
+        }
+        case GeometryMethod::RouteCentroid: {
+            struct RouteBlock {
+                double key;
+                std::vector<int> customers;
+            };
+
+            std::vector<RouteBlock> blocks;
+            blocks.reserve(std::max(1, source.num_routes));
+            for (int route_idx = 0; route_idx < source.num_routes; ++route_idx) {
+                std::vector<int> route_customers;
+                for (int pos = 1; pos < source.num_nodes_per_route[route_idx] - 1; ++pos) {
+                    route_customers.push_back(source.routes[route_idx][pos]);
+                }
+                if (route_customers.empty()) continue;
+
+                double cx = 0.0;
+                double cy = 0.0;
+                for (const int customer : route_customers) {
+                    const auto [x, y] = instance->positions_[customer];
+                    cx += x;
+                    cy += y;
+                }
+                cx /= static_cast<double>(route_customers.size());
+                cy /= static_cast<double>(route_customers.size());
+                const double key = normalize_angle(std::atan2(cy - depot_y, cx - depot_x) + offset);
+
+                if (std::bernoulli_distribution(0.5)(random_engine)) {
+                    std::reverse(route_customers.begin(), route_customers.end());
+                }
+                blocks.push_back({key, std::move(route_customers)});
+            }
+
+            std::sort(blocks.begin(), blocks.end(), [](const RouteBlock& lhs, const RouteBlock& rhs) {
+                return lhs.key < rhs.key;
+            });
+            if (std::bernoulli_distribution(0.5)(random_engine)) {
+                std::reverse(blocks.begin(), blocks.end());
+            }
+            for (const auto& block : blocks) {
+                sequence.insert(sequence.end(), block.customers.begin(), block.customers.end());
+            }
+            break;
+        }
+    }
+
+    return static_cast<int>(sequence.size()) == instance->num_customer_;
 }
 
 // Working-solution conversion.
@@ -1173,6 +1421,96 @@ void BasinSearch::run_constructive_stage(const Individual& seed_solution) {
     }
 }
 
+void BasinSearch::run_geometry_stage(const Individual& seed_solution) {
+    reset_adaptive_state();
+
+    *current = seed_solution;
+    stage_best_upper_cost = current->upper_cost;
+    alns_iter = 0L;
+    alns_idle_iter = 0L;
+    last_destroy_idx = -2;
+    last_repair_idx = -2;
+
+    const int attempt_limit = std::max(1, std::max(alns_idle_limit, promising_candidate_count));
+
+    while (within_global_budget() && alns_iter < attempt_limit) {
+        const int method_idx = static_cast<int>((cycle_idx + alns_iter) % kNumGeometryMethods);
+        const auto method = static_cast<GeometryMethod>(method_idx);
+
+        std::vector<int> sequence;
+        bool candidate_built = build_geometry_sequence(*current, method, sequence) &&
+                               load_sequence_candidate(alns_candidate.get(), sequence);
+        std::string detail = kGeometryLabels[method_idx];
+
+        if (!candidate_built) {
+            construct_seed_by_method(alns_candidate.get(), ConstructiveMethod::RandomSweep);
+            candidate_built = true;
+            detail = "fallback_random_sweep";
+        }
+
+        const double candidate_upper_before_ls = alns_candidate->upper_cost;
+        run_profiled_greedy_descent(alns_candidate.get());
+        const double candidate_upper_after_ls = alns_candidate->upper_cost;
+
+        const double prev_global_best_upper = global_best_upper->upper_cost;
+        update_global_bests(*alns_candidate, false);
+        if (enable_logging && global_best_upper->upper_cost < prev_global_best_upper - EPSILON) {
+            log_event("geometry", alns_iter + 1L, "global_best_upper",
+                      global_best_upper->upper_cost,
+                      std::numeric_limits<double>::quiet_NaN(),
+                      candidate_upper_before_ls,
+                      candidate_upper_after_ls,
+                      detail);
+        }
+
+        consider_promising_candidate(*alns_candidate, false);
+
+        const bool new_best_upper = candidate_upper_after_ls < stage_best_upper_cost - EPSILON;
+        if (enable_logging) {
+            log_event("geometry", alns_iter + 1L, "candidate_built",
+                      candidate_upper_after_ls,
+                      std::numeric_limits<double>::quiet_NaN(),
+                      candidate_upper_before_ls,
+                      static_cast<double>(promising_candidates.size()),
+                      detail);
+        }
+
+        if (new_best_upper) {
+            stage_best_upper_cost = candidate_upper_after_ls;
+            *current = *alns_candidate;
+            alns_idle_iter = 0L;
+            if (enable_logging) {
+                log_event("geometry", alns_iter + 1L, "stage_best_upper",
+                          stage_best_upper_cost,
+                          std::numeric_limits<double>::quiet_NaN(),
+                          static_cast<double>(promising_candidates.size()),
+                          candidate_upper_after_ls,
+                          detail);
+            }
+        } else {
+            ++alns_idle_iter;
+        }
+
+        ++alns_iter;
+        ++alns_total_iters;
+        ++iter_global;
+
+        if (enable_logging) {
+            log_alns_iteration(0L,
+                               candidate_built,
+                               candidate_upper_before_ls,
+                               candidate_upper_after_ls,
+                               true,
+                               new_best_upper,
+                               new_best_upper);
+        }
+    }
+
+    if (promising_candidates.empty()) {
+        consider_promising_candidate(*current, current->lower_cost < std::numeric_limits<double>::max() / 4.0);
+    }
+}
+
 void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
     *current = seed_solution;
 
@@ -1410,11 +1748,24 @@ void BasinSearch::log_alns_iteration(const long removed_count,
                                         const bool new_best_upper) {
     refresh_duration();
 
+    const char* destroy_label = "constructive";
+    const char* repair_label = "none";
+    if (last_destroy_idx >= 0) {
+        destroy_label = kDestroyLabels[last_destroy_idx];
+    } else if (last_destroy_idx == -2) {
+        destroy_label = "geometry";
+    }
+    if (last_repair_idx >= 0) {
+        repair_label = kRepairLabels[last_repair_idx];
+    } else if (last_repair_idx == -2) {
+        repair_label = "cluster";
+    }
+
     log_alns_trace << cycle_idx << ","
                    << alns_iter << ","
                       << iter_global << ","
-                      << (last_destroy_idx >= 0 ? kDestroyLabels[last_destroy_idx] : "constructive") << ","
-                      << (last_repair_idx >= 0 ? kRepairLabels[last_repair_idx] : "none") << ","
+                      << destroy_label << ","
+                      << repair_label << ","
                       << removed_count << ","
                       << static_cast<int>(candidate_built) << ",";
 

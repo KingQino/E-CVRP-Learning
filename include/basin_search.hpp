@@ -18,7 +18,7 @@
 
 class BasinSearch final : public HeuristicInterface, public StatsInterface {
 public:
-    enum class CandidateGenerator { Alns, Constructive };
+    enum class CandidateGenerator { Alns, Constructive, Geometry };
 
     // Runtime configuration and high-level search state.
     bool enable_logging;
@@ -125,10 +125,18 @@ private:
         RandomNearest = 4,
         RandomSweep = 5
     };
+    enum class GeometryMethod : int {
+        AngularSweep = 0,
+        RadialBands = 1,
+        SectorShuffle = 2,
+        ClusterRelocate = 3,
+        RouteCentroid = 4
+    };
 
     static constexpr int kNumDestroyMethods = 2;
     static constexpr int kNumRepairMethods = 2;
     static constexpr int kNumConstructiveMethods = 6;
+    static constexpr int kNumGeometryMethods = 5;
     static constexpr double kPoolDuplicateSimilarityThreshold = 0.90;
     static constexpr int kExploredBasinArchiveSize = 5;
 
@@ -147,6 +155,13 @@ private:
         "hien_cluster",
         "random_nearest",
         "random_sweep"
+    };
+    static inline constexpr std::array<const char*, kNumGeometryMethods> kGeometryLabels = {
+        "angular_sweep",
+        "radial_bands",
+        "sector_shuffle",
+        "cluster_relocate",
+        "route_centroid"
     };
 
     // Tunable BasinSearch parameters.
@@ -220,6 +235,8 @@ private:
     void prepare_random_seed(Individual* seed_solution) const;
     void run_profiled_greedy_descent(Individual* ind);
     void construct_seed_by_method(Individual* seed_solution, ConstructiveMethod method);
+    [[nodiscard]] bool build_geometry_sequence(const Individual& source, GeometryMethod method, std::vector<int>& sequence);
+    [[nodiscard]] bool load_sequence_candidate(Individual* candidate, const std::vector<int>& sequence);
 
     // Working-solution conversion and ALNS operators.
     static void export_working_solution(const Individual* ind, WorkingSolution& work);
@@ -252,6 +269,7 @@ private:
     // Stage runners.
     void run_alns_stage(const Individual& seed_solution);
     void run_constructive_stage(const Individual& seed_solution);
+    void run_geometry_stage(const Individual& seed_solution);
     void run_lahc_stage(const Individual& seed_solution);
 
     // Logging and profiling output.
