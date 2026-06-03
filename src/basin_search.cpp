@@ -30,13 +30,22 @@ BasinSearch::ExploredBasinRep::ExploredBasinRep(Case* instance, Preprocessor* pr
       completion_cycle(0L) {
 }
 
+BasinSearch::EliteArchiveEntry::EliteArchiveEntry(Case* instance, Preprocessor* preprocessor)
+    : solution(std::make_unique<Individual>(instance, preprocessor)),
+      signature(),
+      follower_checked(false),
+      insertion_iter(0L) {
+}
+
 BasinSearch::BasinSearch(const int seed,
                          Case* instance,
                          Preprocessor* preprocessor,
                          const CandidateGenerator candidate_generator)
     : HeuristicInterface(candidate_generator == CandidateGenerator::Constructive
                              ? "BASINSEARCH_CONSTRUCTIVE"
-                             : "BASINSEARCH",
+                             : (candidate_generator == CandidateGenerator::ElitePathRelinking
+                                    ? "BASINSEARCH_ELITE_PR"
+                                    : "BASINSEARCH"),
                          seed,
                          instance,
                          preprocessor),
@@ -143,6 +152,7 @@ double BasinSearch::run() {
     prof_lahc_neigh_calls = 0L;
     prof_follower_run_calls = 0L;
     explored_basin_archive.clear();
+    elite_archive.clear();
     last_archive_similarity = std::numeric_limits<double>::quiet_NaN();
 
     if (enable_logging) {
@@ -249,10 +259,16 @@ void BasinSearch::run_bootstrap_cycle() {
 }
 
 void BasinSearch::run_heuristic() {
-    if (candidate_generator == CandidateGenerator::Constructive) {
-        run_constructive_stage(*current);
-    } else {
-        run_alns_stage(*current);
+    switch (candidate_generator) {
+        case CandidateGenerator::Constructive:
+            run_constructive_stage(*current);
+            break;
+        case CandidateGenerator::ElitePathRelinking:
+            run_elite_path_relinking_stage(*current);
+            break;
+        case CandidateGenerator::Alns:
+            run_alns_stage(*current);
+            break;
     }
 
     last_candidate_count = static_cast<int>(promising_candidates.size());
@@ -824,6 +840,12 @@ bool BasinSearch::candidate_is_better(const BasinCandidate& lhs, const BasinCand
     return lhs.discovery_iter < rhs.discovery_iter;
 }
 
+bool BasinSearch::elite_entry_is_better(const EliteArchiveEntry& lhs, const EliteArchiveEntry& rhs) {
+    if (solution_is_better(*lhs.solution, lhs.follower_checked, *rhs.solution, rhs.follower_checked)) return true;
+    if (solution_is_better(*rhs.solution, rhs.follower_checked, *lhs.solution, lhs.follower_checked)) return false;
+    return lhs.insertion_iter < rhs.insertion_iter;
+}
+
 void BasinSearch::consider_promising_candidate(const Individual& ind, const bool follower_checked) {
     BasinCandidate fresh(instance, preprocessor);
     *fresh.solution = ind;
@@ -880,6 +902,170 @@ void BasinSearch::update_explored_basin_archive(const Individual& ind, const boo
         explored_basin_archive.erase(explored_basin_archive.begin());
     }
     explored_basin_archive.push_back(std::move(fresh));
+}
+
+void BasinSearch::consider_elite_solution(const Individual& ind, const bool follower_checked) {
+    if (ind.upper_cost >= std::numeric_limits<double>::max() / 4.0) return;
+
+    EliteArchiveEntry fresh(instance, preprocessor);
+    *fresh.solution = ind;
+    fresh.signature = build_upper_edge_signature(ind);
+    fresh.follower_checked = follower_checked;
+    fresh.insertion_iter = iter_global;
+
+    for (auto& existing : elite_archive) {
+        const double similarity = calc_signature_similarity(fresh.signature, existing.signature);
+        if (similarity >= diversity_similarity_threshold - EPSILON) {
+            if (solution_is_better(*fresh.solution,
+                                   fresh.follower_checked,
+                                   *existing.solution,
+                                   existing.follower_checked)) {
+                *existing.solution = *fresh.solution;
+                existing.signature = fresh.signature;
+                existing.follower_checked = fresh.follower_checked;
+                existing.insertion_iter = fresh.insertion_iter;
+            }
+            return;
+        }
+    }
+
+    if (static_cast<int>(elite_archive.size()) < kEliteArchiveSize) {
+        elite_archive.push_back(std::move(fresh));
+        std::sort(elite_archive.begin(), elite_archive.end(), elite_entry_is_better);
+        return;
+    }
+
+    auto worst_it = std::max_element(elite_archive.begin(), elite_archive.end(), elite_entry_is_better);
+    if (worst_it != elite_archive.end() &&
+        solution_is_better(*fresh.solution, fresh.follower_checked, *worst_it->solution, worst_it->follower_checked)) {
+        *worst_it = std::move(fresh);
+        std::sort(elite_archive.begin(), elite_archive.end(), elite_entry_is_better);
+    }
+}
+
+void BasinSearch::warmup_elite_archive(const int attempts) {
+    for (int i = 0; i < attempts && within_global_budget(); ++i) {
+        const int method_idx = static_cast<int>((cycle_idx + alns_iter + i) % kNumConstructiveMethods);
+        const auto method = static_cast<ConstructiveMethod>(method_idx);
+
+        construct_seed_by_method(alns_candidate.get(), method);
+        const double upper_before_ls = alns_candidate->upper_cost;
+        run_profiled_greedy_descent(alns_candidate.get());
+        update_global_bests(*alns_candidate, false);
+        consider_elite_solution(*alns_candidate, false);
+
+        if (enable_logging) {
+            log_event("elite_pr", alns_iter + 1L, "elite_warmup",
+                      alns_candidate->upper_cost,
+                      std::numeric_limits<double>::quiet_NaN(),
+                      upper_before_ls,
+                      static_cast<double>(elite_archive.size()),
+                      kConstructiveLabels[method_idx]);
+        }
+    }
+}
+
+BasinSearch::EliteArchiveEntry* BasinSearch::select_elite_target(const Individual& source,
+                                                                 double& similarity_to_source) {
+    if (elite_archive.empty()) return nullptr;
+
+    const std::vector<uint64_t> source_signature = build_upper_edge_signature(source);
+    EliteArchiveEntry* best_target = nullptr;
+    similarity_to_source = std::numeric_limits<double>::quiet_NaN();
+
+    for (auto& elite : elite_archive) {
+        const double similarity = calc_signature_similarity(source_signature, elite.signature);
+        if (similarity >= diversity_similarity_threshold - EPSILON) {
+            continue;
+        }
+
+        if (best_target == nullptr ||
+            elite_entry_is_better(elite, *best_target) ||
+            (!elite_entry_is_better(*best_target, elite) && similarity < similarity_to_source)) {
+            best_target = &elite;
+            similarity_to_source = similarity;
+        }
+    }
+
+    return best_target;
+}
+
+bool BasinSearch::path_relink_between(const Individual& source,
+                                      const Individual& target,
+                                      Individual* out_candidate) {
+    std::vector<int> current_sequence = source.get_chromosome();
+    const std::vector<int> target_sequence = target.get_chromosome();
+
+    if (current_sequence.empty() || current_sequence.size() != target_sequence.size()) {
+        return false;
+    }
+
+    std::vector<char> seen(instance->problem_size_, 0);
+    for (const int customer : current_sequence) {
+        if (customer < 0 || customer >= instance->problem_size_) return false;
+        seen[customer] = 1;
+    }
+    for (const int customer : target_sequence) {
+        if (customer < 0 || customer >= instance->problem_size_ || !seen[customer]) return false;
+    }
+
+    const int num_customers = static_cast<int>(current_sequence.size());
+    const int min_steps = std::max(1, num_customers / 6);
+    const int max_steps = std::max(min_steps, num_customers - 1);
+    const int step_budget = std::uniform_int_distribution<int>(min_steps, max_steps)(random_engine);
+
+    std::vector<int> positions(instance->problem_size_, -1);
+    auto refresh_positions = [&]() {
+        std::fill(positions.begin(), positions.end(), -1);
+        for (int pos = 0; pos < num_customers; ++pos) {
+            positions[current_sequence[pos]] = pos;
+        }
+    };
+
+    refresh_positions();
+
+    for (int step = 0; step < step_budget; ++step) {
+        std::vector<int> mismatch_positions;
+        mismatch_positions.reserve(num_customers);
+        for (int pos = 0; pos < num_customers; ++pos) {
+            if (current_sequence[pos] != target_sequence[pos]) {
+                mismatch_positions.push_back(pos);
+            }
+        }
+        if (mismatch_positions.empty()) break;
+
+        const int selected = std::uniform_int_distribution<int>(
+            0,
+            static_cast<int>(mismatch_positions.size()) - 1)(random_engine);
+        const int target_pos = mismatch_positions[selected];
+        const int desired_customer = target_sequence[target_pos];
+        const int from_pos = positions[desired_customer];
+        if (from_pos < 0) return false;
+
+        if (from_pos > target_pos) {
+            for (int pos = from_pos; pos > target_pos; --pos) {
+                current_sequence[pos] = current_sequence[pos - 1];
+            }
+            current_sequence[target_pos] = desired_customer;
+        } else if (from_pos < target_pos) {
+            for (int pos = from_pos; pos < target_pos; ++pos) {
+                current_sequence[pos] = current_sequence[pos + 1];
+            }
+            current_sequence[target_pos] = desired_customer;
+        }
+
+        refresh_positions();
+    }
+
+    std::vector<std::vector<int>> routes;
+    initializer->prins_split(current_sequence, routes);
+    if (routes.empty()) return false;
+
+    out_candidate->clean();
+    out_candidate->load_routes(routes,
+                               instance->compute_total_distance(routes),
+                               instance->compute_demand_sum_per_route(routes));
+    return true;
 }
 
 BasinSearch::BasinCandidate* BasinSearch::select_basin_candidate() {
@@ -1173,6 +1359,130 @@ void BasinSearch::run_constructive_stage(const Individual& seed_solution) {
     }
 }
 
+void BasinSearch::run_elite_path_relinking_stage(const Individual& seed_solution) {
+    reset_adaptive_state();
+
+    const bool seed_checked = seed_solution.lower_cost < std::numeric_limits<double>::max() / 4.0;
+    if (!explored_basin_archive.empty()) {
+        *current = *explored_basin_archive.back().solution;
+        consider_elite_solution(seed_solution, seed_checked);
+        if (enable_logging) {
+            log_event("elite_pr", 0L, "restart_seed_as_elite",
+                      seed_solution.upper_cost,
+                      seed_solution.lower_cost,
+                      static_cast<double>(elite_archive.size()),
+                      calc_edge_similarity(*current, seed_solution),
+                      "warmup_target");
+        }
+    } else {
+        *current = seed_solution;
+    }
+
+    stage_best_upper_cost = current->upper_cost;
+    alns_iter = 0L;
+    alns_idle_iter = 0L;
+    last_destroy_idx = -2;
+    last_repair_idx = -2;
+
+    if (elite_archive.empty()) {
+        const bool source_checked = current->lower_cost < std::numeric_limits<double>::max() / 4.0;
+        consider_elite_solution(*current, source_checked);
+    }
+
+    const int attempt_limit = std::max(1, std::max(alns_idle_limit, promising_candidate_count));
+
+    while (within_global_budget() && alns_iter < attempt_limit) {
+        double target_similarity = std::numeric_limits<double>::quiet_NaN();
+        EliteArchiveEntry* target = select_elite_target(*current, target_similarity);
+        if (target == nullptr) {
+            warmup_elite_archive(std::max(2, promising_candidate_count));
+            target = select_elite_target(*current, target_similarity);
+        }
+
+        bool candidate_built = false;
+        double candidate_upper_before_ls = std::numeric_limits<double>::quiet_NaN();
+        double candidate_upper_after_ls = std::numeric_limits<double>::quiet_NaN();
+        std::string detail = "no_diverse_target";
+
+        if (target != nullptr && path_relink_between(*current, *target->solution, alns_candidate.get())) {
+            detail = "path_relinking";
+            candidate_built = true;
+            candidate_upper_before_ls = alns_candidate->upper_cost;
+        } else {
+            const int method_idx = static_cast<int>((cycle_idx + alns_iter) % kNumConstructiveMethods);
+            const auto method = static_cast<ConstructiveMethod>(method_idx);
+            construct_seed_by_method(alns_candidate.get(), method);
+            detail = std::string("fallback_") + kConstructiveLabels[method_idx];
+            candidate_built = true;
+            candidate_upper_before_ls = alns_candidate->upper_cost;
+        }
+
+        if (candidate_built) {
+            run_profiled_greedy_descent(alns_candidate.get());
+            candidate_upper_after_ls = alns_candidate->upper_cost;
+
+            const double prev_global_best_upper = global_best_upper->upper_cost;
+            update_global_bests(*alns_candidate, false);
+            if (enable_logging && global_best_upper->upper_cost < prev_global_best_upper - EPSILON) {
+                log_event("elite_pr", alns_iter + 1L, "global_best_upper",
+                          global_best_upper->upper_cost,
+                          std::numeric_limits<double>::quiet_NaN(),
+                          candidate_upper_before_ls,
+                          candidate_upper_after_ls,
+                          detail);
+            }
+
+            consider_promising_candidate(*alns_candidate, false);
+            consider_elite_solution(*alns_candidate, false);
+        }
+
+        const bool new_best_upper = candidate_built &&
+                                    candidate_upper_after_ls < stage_best_upper_cost - EPSILON;
+        if (enable_logging) {
+            log_event("elite_pr", alns_iter + 1L, "candidate_built",
+                      candidate_upper_after_ls,
+                      std::numeric_limits<double>::quiet_NaN(),
+                      candidate_upper_before_ls,
+                      target_similarity,
+                      detail);
+        }
+
+        if (new_best_upper) {
+            stage_best_upper_cost = candidate_upper_after_ls;
+            *current = *alns_candidate;
+            alns_idle_iter = 0L;
+            if (enable_logging) {
+                log_event("elite_pr", alns_iter + 1L, "stage_best_upper",
+                          stage_best_upper_cost,
+                          std::numeric_limits<double>::quiet_NaN(),
+                          static_cast<double>(promising_candidates.size()),
+                          candidate_upper_after_ls,
+                          detail);
+            }
+        } else {
+            ++alns_idle_iter;
+        }
+
+        ++alns_iter;
+        ++alns_total_iters;
+        ++iter_global;
+
+        if (enable_logging) {
+            log_alns_iteration(0L,
+                               candidate_built,
+                               candidate_upper_before_ls,
+                               candidate_upper_after_ls,
+                               candidate_built,
+                               new_best_upper,
+                               new_best_upper);
+        }
+    }
+
+    if (promising_candidates.empty()) {
+        consider_promising_candidate(*current, current->lower_cost < std::numeric_limits<double>::max() / 4.0);
+    }
+}
+
 void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
     *current = seed_solution;
 
@@ -1289,6 +1599,7 @@ void BasinSearch::run_lahc_stage(const Individual& seed_solution) {
     }
 
     update_explored_basin_archive(*basin_best, basin_best_is_checked);
+    consider_elite_solution(*basin_best, basin_best_is_checked);
 
     last_basin_upper_cost = basin_best->upper_cost;
     last_basin_lower_cost = basin_best->lower_cost;
@@ -1410,11 +1721,24 @@ void BasinSearch::log_alns_iteration(const long removed_count,
                                         const bool new_best_upper) {
     refresh_duration();
 
+    const char* destroy_label = "constructive";
+    const char* repair_label = "none";
+    if (last_destroy_idx >= 0) {
+        destroy_label = kDestroyLabels[last_destroy_idx];
+    } else if (last_destroy_idx == -2) {
+        destroy_label = "path_relinking";
+    }
+    if (last_repair_idx >= 0) {
+        repair_label = kRepairLabels[last_repair_idx];
+    } else if (last_repair_idx == -2) {
+        repair_label = "elite";
+    }
+
     log_alns_trace << cycle_idx << ","
                    << alns_iter << ","
                       << iter_global << ","
-                      << (last_destroy_idx >= 0 ? kDestroyLabels[last_destroy_idx] : "constructive") << ","
-                      << (last_repair_idx >= 0 ? kRepairLabels[last_repair_idx] : "none") << ","
+                      << destroy_label << ","
+                      << repair_label << ","
                       << removed_count << ","
                       << static_cast<int>(candidate_built) << ",";
 

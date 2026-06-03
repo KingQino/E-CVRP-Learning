@@ -18,7 +18,7 @@
 
 class BasinSearch final : public HeuristicInterface, public StatsInterface {
 public:
-    enum class CandidateGenerator { Alns, Constructive };
+    enum class CandidateGenerator { Alns, Constructive, ElitePathRelinking };
 
     // Runtime configuration and high-level search state.
     bool enable_logging;
@@ -114,6 +114,19 @@ private:
         ExploredBasinRep& operator=(const ExploredBasinRep&) = delete;
     };
 
+    struct EliteArchiveEntry {
+        std::unique_ptr<Individual> solution;
+        std::vector<uint64_t> signature;
+        bool follower_checked;
+        long insertion_iter;
+
+        EliteArchiveEntry(Case* instance, Preprocessor* preprocessor);
+        EliteArchiveEntry(EliteArchiveEntry&&) noexcept = default;
+        EliteArchiveEntry& operator=(EliteArchiveEntry&&) noexcept = default;
+        EliteArchiveEntry(const EliteArchiveEntry&) = delete;
+        EliteArchiveEntry& operator=(const EliteArchiveEntry&) = delete;
+    };
+
     // Search operator catalogs and archive sizing.
     enum class DestroyMethod : int { Random = 0, Geo = 1 };
     enum class RepairMethod : int { Regret2 = 0, Regret2Randomized = 1 };
@@ -131,6 +144,7 @@ private:
     static constexpr int kNumConstructiveMethods = 6;
     static constexpr double kPoolDuplicateSimilarityThreshold = 0.90;
     static constexpr int kExploredBasinArchiveSize = 5;
+    static constexpr int kEliteArchiveSize = 8;
 
     static inline constexpr std::array<const char*, kNumDestroyMethods> kDestroyLabels = {
         "random_destroy",
@@ -180,6 +194,7 @@ private:
 
     std::vector<BasinCandidate> promising_candidates;   // ALNS basins waiting for LAHC intensification.
     std::vector<ExploredBasinRep> explored_basin_archive; // Recently explored basins kept for diversity checks.
+    std::vector<EliteArchiveEntry> elite_archive; // Quality/diverse basin representatives used by path relinking.
     ScratchBuffers scratch_buffers;
 
     // Per-cycle snapshots used by summaries and traces.
@@ -242,8 +257,13 @@ private:
     // Basin archive and similarity bookkeeping.
     static bool solution_is_better(const Individual& lhs, bool lhs_checked, const Individual& rhs, bool rhs_checked);
     static bool candidate_is_better(const BasinCandidate& lhs, const BasinCandidate& rhs);
+    static bool elite_entry_is_better(const EliteArchiveEntry& lhs, const EliteArchiveEntry& rhs);
     void consider_promising_candidate(const Individual& ind, bool follower_checked);
     void update_explored_basin_archive(const Individual& ind, bool follower_checked);
+    void consider_elite_solution(const Individual& ind, bool follower_checked);
+    void warmup_elite_archive(int attempts);
+    [[nodiscard]] EliteArchiveEntry* select_elite_target(const Individual& source, double& similarity_to_source);
+    [[nodiscard]] bool path_relink_between(const Individual& source, const Individual& target, Individual* out_candidate);
     [[nodiscard]] BasinCandidate* select_basin_candidate();
     [[nodiscard]] std::vector<uint64_t> build_upper_edge_signature(const Individual& ind) const;
     [[nodiscard]] static double calc_signature_similarity(const std::vector<uint64_t>& lhs_sig, const std::vector<uint64_t>& rhs_sig);
@@ -252,6 +272,7 @@ private:
     // Stage runners.
     void run_alns_stage(const Individual& seed_solution);
     void run_constructive_stage(const Individual& seed_solution);
+    void run_elite_path_relinking_stage(const Individual& seed_solution);
     void run_lahc_stage(const Individual& seed_solution);
 
     // Logging and profiling output.
